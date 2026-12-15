@@ -30,7 +30,7 @@ internal fun formatLspFrameworkVersion(
     val title = listOf(name.trim().ifBlank { "LSPosed" }, version.trim())
         .filter(String::isNotBlank).joinToString(" ")
     val build = versionCode?.takeIf { it > 0 }?.let { " ($it)" }.orEmpty()
-    return "$title$build / YukiHookAPI · API $api"
+    return "$title$build / API $api"
 }
 
 /**

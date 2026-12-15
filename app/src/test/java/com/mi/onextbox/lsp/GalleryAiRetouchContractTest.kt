@@ -11,7 +11,7 @@ class GalleryAiRetouchContractTest {
     private fun source(path: String) = listOf(File("src/$path"), File("app/src/$path")).first { it.isFile }.readText()
 
     @Test fun galleryScopeIsLimitedToItsMainProcessAndDefaultsOff() {
-        assertEquals(1, source("main/resources/META-INF/xposed/scope.list").lineSequence().count {
+        assertEquals(1, com.mi.onextbox.XposedScopeFixture.text().lineSequence().count {
             it == GalleryAiRetouchSettings.PACKAGE_NAME
         })
         assertTrue(source("main/AndroidManifest.xml").contains("<package android:name=\"com.coloros.gallery3d\" />"))

@@ -24,9 +24,7 @@ class ColorOs16RegistryConsistencyTest {
     }
 
     @Test fun everyApprovedAppScopeIsDeclaredToTheModuleFramework() {
-        val file = listOf(File("src/main/resources/META-INF/xposed/scope.list"),
-            File("app/src/main/resources/META-INF/xposed/scope.list")).first { it.isFile }
-        val declared = file.readLines().map(String::trim).toSet() + "system"
+        val declared = com.mi.onextbox.XposedScopeFixture.lines().toSet() + "system"
         assertTrue((ColorOs16Capabilities.packages - declared).toString(),
             declared.containsAll(ColorOs16Capabilities.packages))
     }

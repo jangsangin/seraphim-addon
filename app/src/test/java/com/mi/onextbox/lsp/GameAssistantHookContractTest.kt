@@ -28,7 +28,7 @@ class GameAssistantHookContractTest {
         val screen = source("main/java/com/mi/onextbox/ui/screens/FeaturesScreen.kt")
         assertTrue(screen.contains("FeaturePageMode.GameAssistant -> GameAssistantFeaturesPage()"))
         assertTrue(screen.contains("FeaturePageMode.GameAssistant -> listOf(GameAssistantSettings.PACKAGE_NAME)"))
-        assertEquals(1, source("main/resources/META-INF/xposed/scope.list").lineSequence().count { it == "com.oplus.games" })
+        assertEquals(1, com.mi.onextbox.XposedScopeFixture.text().lineSequence().count { it == "com.oplus.games" })
         assertTrue(source("main/AndroidManifest.xml").contains("<package android:name=\"com.oplus.games\" />"))
         assertTrue(source("main/java/com/mi/onextbox/lsp/OosLspModuleEntry.kt").contains("GameAssistantHooker.hook(classLoader, target.sourceDir)"))
     }

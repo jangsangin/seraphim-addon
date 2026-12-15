@@ -38,7 +38,7 @@ class SecurePayHookContractTest {
     }
 
     @Test fun newPageHasScopeNavigationSearchAndInventoryWiring() {
-        val scope = source("main/resources/META-INF/xposed/scope.list")
+        val scope = com.mi.onextbox.XposedScopeFixture.text()
         assertEquals(1, scope.lineSequence().count { it == "com.coloros.securepay" })
         assertTrue(source("main/AndroidManifest.xml").contains("<package android:name=\"com.coloros.securepay\" />"))
         val scoped = source("main/java/com/mi/onextbox/lsp/OosLspModuleEntry.kt")

@@ -29,18 +29,16 @@ class ModuleHotReloadContractTest {
         assertTrue(settings.contains("R.string.section_restore_backup"))
     }
 
-    @Test fun safetyChecksAndFailureRecoveryRemainActive() {
+    @Test fun yukiEntryDrivesTheDispatcherWithoutFrameworkHotReload() {
+        // YukiHookAPI runs on the legacy Xposed API, which has no module hot reload.
         val entry = source("lsp/OosLspModuleEntry")
-        val preflight = entry.substringAfter("override fun onHotReloading(")
-            .substringBefore("HotReloadLifecycle.prepare()")
-        assertTrue(preflight.contains("HookConfigSnapshot.isListening"))
-        assertTrue(preflight.contains("HookConfigSnapshot.isAvailable"))
-        assertTrue(preflight.contains("!HotReloadLifecycle.isRetiring"))
-        assertTrue(entry.contains("HotReloadLifecycle.prepare()"))
-        assertTrue(entry.contains("HotReloadLifecycle.cancelPreparation(state)"))
-        assertTrue(entry.contains("session.commit(param.oldHookHandles)"))
-        assertTrue(entry.contains("session?.markFailed()"))
-        assertTrue(entry.contains("HotReloadLifecycle.fail()"))
+        assertFalse(entry.contains("onHotReloading"))
+        assertFalse(entry.contains("XposedModule"))
+        assertTrue(entry.contains("session?.markFailed()") || entry.contains("ModernHotReloadSession.current?.markFailed()"))
+        val yuki = source("lsp/yuki/HookEntry")
+        assertTrue(yuki.contains("@InjectYukiHookWithXposed("))
+        assertTrue(yuki.contains("dispatcher.onPackageReady("))
+        assertTrue(yuki.contains("dispatcher.onSystemServerStarting("))
         assertTrue(ModuleHotReloadPolicy.canReload("com.android.settings", false, setOf("com.android.settings"), true))
         assertFalse(ModuleHotReloadPolicy.canReload("com.android.settings", false, setOf("com.android.settings"), false))
         assertFalse(ModuleHotReloadPolicy.canReload("com.android.settings", false, emptySet(), true))

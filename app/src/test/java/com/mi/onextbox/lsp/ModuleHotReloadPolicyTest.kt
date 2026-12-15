@@ -11,9 +11,7 @@ class ModuleHotReloadPolicyTest {
 
     @Test
     fun everyDeclaredAppScopeIsSupported() {
-        val file = listOf(File("src/main/resources/META-INF/xposed/scope.list"),
-            File("app/src/main/resources/META-INF/xposed/scope.list")).first { it.isFile }
-        assertEquals(file.readLines().filter { it.isNotBlank() }.toSet(), ModuleHotReloadPolicy.supportedPackages)
+        assertEquals(com.mi.onextbox.XposedScopeFixture.lines().toSet(), ModuleHotReloadPolicy.supportedPackages)
         supported.forEach { process ->
             assertTrue(process, ModuleHotReloadPolicy.supportsProcess(process, false))
             assertTrue(process, canReload(process))

@@ -35,7 +35,7 @@ class AppLockDelayMenuOptionsTest {
     }
     @Test fun scopeUiSearchAndAllLocalesIncludeTheFeature() {
         fun source(path: String) = File("src/main/java/com/mi/onextbox/$path").readText()
-        assertTrue(File("src/main/resources/META-INF/xposed/scope.list").readLines().contains(AppLockDelaySettings.PACKAGE))
+        assertTrue(com.mi.onextbox.XposedScopeFixture.lines().contains(AppLockDelaySettings.PACKAGE))
         assertTrue(source("ui/screens/SecurityPermissionFeaturesPage.kt").contains("AppLockDelaySettingsGroup()"))
         for (file in listOf("FeatureSearchIndex", "EnabledFeatureCatalog", "EnabledFeatureActions")) {
             assertTrue(source("ui/screens/$file.kt").contains("R.string.app_lock_delay_title"))

@@ -51,7 +51,7 @@ class LspDetectionPolicyTest {
 
     @Test
     fun aConfirmedUnsupportedApiIsReportedEvenWhenConfigurationIsUnknown() {
-        val result = evaluate(LspModuleState.UNKNOWN, framework(apiVersion = 101))
+        val result = evaluate(LspModuleState.UNKNOWN, framework(apiVersion = 92))
         assertEquals(LspModuleState.UNKNOWN, result.moduleState)
         assertEquals(LspStatus.API_UNSUPPORTED, result.status)
         assertEquals("api_unsupported", result.reason)
@@ -59,7 +59,7 @@ class LspDetectionPolicyTest {
 
     @Test
     fun supportedApiVersionsAcceptCurrentScopedTargets() {
-        listOf(102, 103).forEach { api ->
+        listOf(93, 100, 102).forEach { api ->
             assertEquals(LspStatus.READY, evaluate(framework = framework(apiVersion = api)).status)
         }
     }
@@ -68,7 +68,7 @@ class LspDetectionPolicyTest {
     fun unsupportedApiTakesPriorityOverMissingScopeAndTargetQueries() {
         assertEquals(
             LspStatus.API_UNSUPPORTED,
-            evaluate(framework = framework(apiVersion = 101, scopes = null, targets = null)).status,
+            evaluate(framework = framework(apiVersion = 92, scopes = null, targets = null)).status,
         )
     }
 
@@ -109,11 +109,12 @@ class LspDetectionPolicyTest {
     }
 
     @Test
-    fun failedTargetQueryIsUnknownButAnEmptyTargetListWaitsForRestart() {
+    fun legacyApiWithoutTargetListIsReadyButAnEmptyTargetListWaitsForRestart() {
+        // YukiHookAPI (legacy Xposed API) cannot list loaded processes.
         val unavailable = evaluate(framework = framework(targets = null))
         val empty = evaluate(framework = framework(targets = emptyList()))
-        assertEquals(LspStatus.UNKNOWN, unavailable.status)
-        assertEquals("targets_unavailable", unavailable.reason)
+        assertEquals(LspStatus.READY, unavailable.status)
+        assertEquals("ready", unavailable.reason)
         assertEquals(LspStatus.WAITING_RESTART, empty.status)
         assertEquals("targets_not_loaded", empty.reason)
     }

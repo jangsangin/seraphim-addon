@@ -65,10 +65,6 @@ class SystemUiLauncherHotReloadContractTest {
         assertTrue(source.contains("capture = replay::capture, replay = { replay.restore(it) }"))
         assertTrue(source.contains("replay.restore(null, ModernHotReloadSession.current?.previousTargets.orEmpty())"))
         assertTrue(source.contains("replay.discover(concrete)"))
-        val entry = source("OosLspModuleEntry.kt").substringAfter("override fun onHotReloaded(")
-        assertTrue(entry.contains("previousTargets = param.oldHookHandles.map { it.executable }"))
-        assertTrue(entry.indexOf("HotReloadLifecycle.replaySavedState()") <
-            entry.indexOf("session.commit(param.oldHookHandles)"))
     }
 
     @Test fun nativePluginHooksHavePreCommitReplayOwners() {
