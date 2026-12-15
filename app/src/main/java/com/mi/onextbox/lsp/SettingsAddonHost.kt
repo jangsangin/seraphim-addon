@@ -1,0 +1,402 @@
+package com.mi.onextbox.lsp
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Context
+import android.content.DialogInterface
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import com.mi.onextbox.lsp.SettingsAddonContract as C
+import com.mi.onextbox.lsp.compat.ModernHookRegistry
+import com.mi.onextbox.lsp.compat.ModernReflect
+import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Modifier
+import java.lang.reflect.Proxy
+import java.util.WeakHashMap
+import java.util.concurrent.Executors
+
+/**
+ * Settings-process side of the ONextBox add-on: a stock Settings fragment opened in SubSettings with
+ * [C.PAGE_ARG] gets its preference screen replaced by stock COUI preferences built from the app's rows.
+ * Values, labels and side effects stay in the app (SettingsAddonProvider); this only renders and forwards.
+ */
+internal object SettingsAddonHost {
+    private const val TAG = "ONextBox-SettingsAddon"
+    private const val SUB_SETTINGS = "com.android.settings.SubSettings"
+    private const val FRAGMENT_COMPAT = "androidx.preference.PreferenceFragmentCompat"
+
+    /** Hosts tried in order: a plain COUI preference fragment first, then a small stock page. */
+    internal val hostCandidates = listOf(
+        "com.coui.appcompat.preference.COUIPreferenceFragment",
+        "com.android.settings.gestures.PowerMenuSettings",
+    )
+    internal val categoryClasses = listOf("com.coui.appcompat.preference.COUIPreferenceCategory", "androidx.preference.PreferenceCategory")
+    internal val switchClasses = listOf("com.coui.appcompat.preference.COUISwitchPreference", "androidx.preference.SwitchPreferenceCompat")
+    internal val choiceClasses = listOf("com.coui.appcompat.preference.COUIMenuPreference", "androidx.preference.ListPreference")
+    internal val sliderClasses = listOf("com.coui.appcompat.preference.COUISeekBarPreference", "androidx.preference.SeekBarPreference")
+    internal val jumpClasses = listOf("com.coui.appcompat.preference.COUIJumpPreference",
+        "com.oplus.settings.widget.preference.SettingsSimpleJumpPreference", "androidx.preference.Preference")
+    internal val infoClasses = listOf("com.coui.appcompat.preference.COUIPreference", "androidx.preference.Preference")
+
+    private class PageState(val page: String, var signature: List<String> = emptyList(), val rows: MutableList<Pair<Bundle, Any>> = mutableListOf()) {
+        var started = false
+    }
+
+    private val pages = WeakHashMap<Any, PageState>()
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "onextbox-settings-addon").apply { isDaemon = true } }
+    @Volatile private var hostFragment: String? = null
+    @Volatile private var hostLoader: ClassLoader? = null
+
+    fun hook(loader: ClassLoader) {
+        val prefix = "$TAG@${System.identityHashCode(loader)}:"
+        runCatching {
+            hostLoader = loader
+            val compat = ModernReflect.findClass(FRAGMENT_COMPAT, loader)
+            val onCreate = compat.getDeclaredMethod("onCreate", Bundle::class.java)
+            ModernHookRegistry.installFast(prefix + "onCreate", onCreate, XposedInterface.Hooker { chain ->
+                val result = chain.proceed()
+                chain.thisObject?.let { fragment ->
+                    if (pageOf(fragment) != null) runCatching { build(fragment, loader) }
+                        .onFailure { HookLog.w(TAG, "Could not build add-on page", it) }
+                }
+                result
+            })
+            val onStart = compat.declaredMethods.firstOrNull { it.name == "onStart" && it.parameterCount == 0 }
+                ?: ModernReflect.findClass("androidx.fragment.app.Fragment", loader).getDeclaredMethod("onStart")
+            ModernHookRegistry.installFast(prefix + "onStart", onStart, XposedInterface.Hooker { chain ->
+                val result = chain.proceed()
+                chain.thisObject?.let { fragment ->
+                    val state = pages[fragment] ?: return@let
+                    // Values may have changed in a sub page or a permission screen.
+                    if (state.started) runCatching { refresh(fragment, loader) }
+                        .onFailure { HookLog.w(TAG, "Could not refresh add-on page", it) }
+                    state.started = true
+                    runCatching { fitUnderAppBar(fragment) }
+                        .onFailure { HookLog.w(TAG, "Could not fit add-on list under the title bar", it) }
+                }
+                result
+            })
+            HookLog.i(TAG, "Settings add-on hooks installed; host=${host(loader)}")
+        }.onFailure {
+            ModernHookRegistry.unhookPrefix(prefix)
+            HookLog.w(TAG, "Settings add-on unavailable; the entry keeps opening the ONextBox app", it)
+        }
+    }
+
+    /** First usable host fragment, or null when this Settings build has none (caller falls back to the app). */
+    fun host(loader: ClassLoader): String? {
+        hostFragment?.let { return it }
+        val fragmentClass = ModernReflect.findClassIfExists("androidx.fragment.app.Fragment", loader) ?: return null
+        val found = hostCandidates.firstOrNull { name ->
+            val type = ModernReflect.findClassIfExists(name, loader) ?: return@firstOrNull false
+            fragmentClass.isAssignableFrom(type) && !Modifier.isAbstract(type.modifiers) &&
+                runCatching { type.getConstructor() }.isSuccess
+        }
+        hostFragment = found
+        return found
+    }
+
+    /** Intent that opens [page] inside Settings, or null if no host fragment is usable. */
+    fun intent(loader: ClassLoader, page: String, title: String): Intent? {
+        val fragment = host(loader) ?: return null
+        return Intent().setComponent(ComponentName(C.SETTINGS_PACKAGE, SUB_SETTINGS))
+            .putExtra(":settings:show_fragment", fragment)
+            .putExtra(":settings:show_fragment_title", title)
+            .putExtra(":settings:show_fragment_args", Bundle().apply { putString(C.PAGE_ARG, page) })
+    }
+
+    private fun pageOf(fragment: Any): String? =
+        (ModernReflect.callMethod(fragment, "getArguments") as? Bundle)?.getString(C.PAGE_ARG)
+
+    private fun providerCall(context: Context, method: String, arg: String?, extras: Bundle? = null): Bundle? =
+        context.contentResolver.call(Uri.parse("content://${C.AUTHORITY}"), method, arg, extras)
+
+    private fun build(fragment: Any, loader: ClassLoader) {
+        val page = pageOf(fragment) ?: return
+        val context = call(fragment, "getContext") as? Context ?: return
+        val data = runCatching { providerCall(context, C.METHOD_PAGE, page) }
+            .onFailure { HookLog.w(TAG, "ONextBox did not answer for page $page", it) }.getOrNull()
+        @Suppress("DEPRECATION")
+        val rows = data?.getParcelableArrayList<Bundle>(C.ROWS) ?: emptyList()
+        val manager = call(fragment, "getPreferenceManager") ?: return
+        val screen = requireNotNull(call(manager, "createPreferenceScreen", context))
+        val state = pages.getOrPut(fragment) { PageState(page) }
+        state.rows.clear()
+        var parent: Any = screen
+        var order = 0
+        if (rows.isEmpty()) create(infoClasses, loader, context)?.let { info ->
+            call(info, "setTitle", "SeraphimBox")
+            call(info, "setSummary", "SeraphimBox app did not respond. Open the app once and try again.")
+            add(screen, info, order)
+        }
+        for (row in rows) {
+            val type = row.getString(C.TYPE)
+            val preference = when (type) {
+                C.TYPE_CATEGORY -> create(categoryClasses, loader, context)
+                C.TYPE_SWITCH -> create(switchClasses, loader, context)
+                C.TYPE_CHOICE -> create(choiceClasses, loader, context)
+                C.TYPE_SLIDER -> createSlider(loader, context)
+                C.TYPE_PAGE, C.TYPE_LINK, C.TYPE_ACTION -> create(jumpClasses, loader, context)
+                C.TYPE_INFO -> create(infoClasses, loader, context)
+                else -> null
+            } ?: continue
+            call(preference, "setPersistent", false)
+            row.getString(C.KEY)?.let { call(preference, "setKey", "onextbox_addon_$it") }
+            if (type == C.TYPE_CATEGORY) {
+                call(preference, "setTitle", row.getString(C.TITLE))
+                add(screen, preference, order++)
+                parent = preference
+                continue
+            }
+            add(parent, preference, order++)
+            bind(fragment, loader, context, row, preference)
+            state.rows += row to preference
+        }
+        state.signature = signature(rows)
+        call(fragment, "setPreferenceScreen", screen)
+        data?.getString(C.TITLE)?.let { title -> (context as? Activity)?.title = title }
+        runCatching { fitUnderAppBar(fragment) }
+        HookLog.i(TAG, "Add-on page $page built with ${rows.size} rows")
+    }
+
+    private fun refresh(fragment: Any, loader: ClassLoader) {
+        val state = pages[fragment] ?: return
+        val context = call(fragment, "getContext") as? Context ?: return
+        worker.execute {
+            val data = runCatching { providerCall(context, C.METHOD_PAGE, state.page) }.getOrNull() ?: return@execute
+            @Suppress("DEPRECATION")
+            val rows = data.getParcelableArrayList<Bundle>(C.ROWS) ?: return@execute
+            main.post {
+                if (pages[fragment] !== state) return@post
+                runCatching {
+                    if (signature(rows) != state.signature) { build(fragment, loader); return@runCatching }
+                    // Same layout: update values in place so the list keeps its scroll position.
+                    rows.filter { it.getString(C.TYPE) != C.TYPE_CATEGORY }.zip(state.rows.toList()).forEach { (row, old) ->
+                        bind(fragment, loader, context, row, old.second)
+                    }
+                }.onFailure { HookLog.w(TAG, "Add-on refresh failed", it) }
+            }
+        }
+    }
+
+    /**
+     * The SubSettings title bar floats over the list. A plain host fragment does not inset its list like the
+     * stock pages do, so the first row sat under the title. Pad the list down to the bar's bottom edge.
+     */
+    private fun fitUnderAppBar(fragment: Any) {
+        val list = call(fragment, "getListView") as? View ?: return
+        list.post {
+            val bar = findAppBar(list.rootView) ?: return@post
+            val barAt = IntArray(2).also(bar::getLocationInWindow)
+            val listAt = IntArray(2).also(list::getLocationInWindow)
+            val needed = barAt[1] + bar.height - listAt[1]
+            if (needed <= list.paddingTop) return@post
+            list.setPadding(list.paddingLeft, needed, list.paddingRight, list.paddingBottom)
+            (list as? ViewGroup)?.clipToPadding = false
+            runCatching { call(list, "scrollToPosition", 0) }
+            HookLog.i(TAG, "Add-on list padded under title bar: ${needed}px (${bar.javaClass.name})")
+        }
+    }
+
+    private fun findAppBar(root: View): View? {
+        val queue = ArrayDeque<View>().apply { add(root) }
+        while (queue.isNotEmpty()) {
+            val view = queue.removeFirst()
+            var type: Class<*>? = view.javaClass
+            while (type != null && type != View::class.java) {
+                if (type.simpleName.contains("AppBarLayout") && view.isShown && view.height > 0) return view
+                type = type.superclass
+            }
+            if (view is ViewGroup) for (index in 0 until view.childCount) queue.add(view.getChildAt(index))
+        }
+        return null
+    }
+
+    private fun signature(rows: List<Bundle>) = rows.map { "${it.getString(C.TYPE)}|${it.getString(C.KEY)}|${it.getString(C.TARGET)}" }
+
+    private fun bind(fragment: Any, loader: ClassLoader, context: Context, row: Bundle, preference: Any) {
+        val title = row.getString(C.TITLE)
+        title?.takeIf { it.isNotEmpty() }?.let { call(preference, "setTitle", it) }
+        row.getString(C.SUMMARY)?.takeIf { it.isNotEmpty() }?.let { call(preference, "setSummary", it) }
+        when (row.getString(C.TYPE)) {
+            C.TYPE_SWITCH -> {
+                call(preference, "setChecked", row.getBoolean(C.VALUE))
+                call(preference, "setEnabled", row.getBoolean(C.ENABLED, true))
+                onChange(preference, loader) { value -> change(fragment, loader, context, row.getString(C.KEY)!!, value) }
+            }
+            C.TYPE_CHOICE -> {
+                val labels = row.getStringArray(C.LABELS) ?: emptyArray()
+                val values = row.getStringArray(C.VALUES) ?: emptyArray()
+                call(preference, "setEntries", labels.map { it as CharSequence }.toTypedArray() as Any)
+                call(preference, "setEntryValues", values.map { it as CharSequence }.toTypedArray() as Any)
+                runCatching { call(preference, "setDialogTitle", title) }
+                val selected = row.getString(C.VALUE)
+                call(preference, "setValue", selected)
+                assign(preference, labels.getOrNull(values.indexOf(selected)))
+                onChange(preference, loader) { value ->
+                    assign(preference, labels.getOrNull(values.indexOf(value as? String)))
+                    change(fragment, loader, context, row.getString(C.KEY)!!, value)
+                }
+            }
+            C.TYPE_SLIDER -> {
+                val min = row.getInt(C.MIN)
+                // Without setMin the bar runs from 0, so shift the range and add min back on change.
+                val offset = if (hasIntSetter(preference.javaClass, "setMin")) { call(preference, "setMin", min); 0 } else min
+                call(preference, "setMax", row.getInt(C.MAX) - offset)
+                val setter = if (hasIntSetter(preference.javaClass, "setValue")) "setValue" else "setProgress"
+                call(preference, setter, row.getInt(C.VALUE) - offset)
+                runCatching { call(preference, "setShowSeekBarValue", true) }
+                runCatching { call(preference, "setUpdatesContinuously", false) }
+                onChange(preference, loader) { value ->
+                    change(fragment, loader, context, row.getString(C.KEY)!!, (value as? Int)?.plus(offset) ?: value)
+                }
+            }
+            C.TYPE_PAGE -> {
+                val target = row.getString(C.TARGET) ?: return
+                intent(loader, target, title.orEmpty())?.let { call(preference, "setIntent", it) }
+            }
+            C.TYPE_LINK -> {
+                @Suppress("DEPRECATION")
+                (row.getParcelable<Intent>(C.INTENT))?.let { call(preference, "setIntent", it) }
+            }
+            C.TYPE_ACTION -> onClick(preference, loader) {
+                val run = { action(fragment, loader, context, row.getString(C.KEY)!!) }
+                val confirm = row.getString(C.CONFIRM)
+                if (confirm == null) run() else AlertDialog.Builder(context)
+                    .setTitle(title).setMessage(confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int -> run() }
+                    .show()
+            }
+            C.TYPE_INFO -> call(preference, "setSelectable", false)
+        }
+    }
+
+    /** COUIMenuPreference shows the chosen label as its "assignment"; plain ListPreference uses the summary. */
+    private fun assign(preference: Any, label: String?) {
+        if (label == null) return
+        runCatching { call(preference, "setAssignment", label) }
+    }
+
+    private fun change(fragment: Any, loader: ClassLoader, context: Context, key: String, value: Any?) {
+        val extras = Bundle()
+        when (value) {
+            is Boolean -> extras.putBoolean(C.VALUE, value)
+            is Int -> extras.putInt(C.VALUE, value)
+            is String -> extras.putString(C.VALUE, value)
+            else -> return
+        }
+        worker.execute {
+            val result = runCatching { providerCall(context, C.METHOD_SET, key, extras) }
+                .onFailure { HookLog.w(TAG, "ONextBox write $key failed", it) }.getOrNull()
+            HookLog.i(TAG, "set $key=$value ok=${result?.getBoolean(C.OK)}")
+            main.post { report(fragment, loader, context, result) }
+        }
+    }
+
+    private fun action(fragment: Any, loader: ClassLoader, context: Context, key: String) {
+        worker.execute {
+            val result = runCatching { providerCall(context, C.METHOD_ACTION, key) }
+                .onFailure { HookLog.w(TAG, "ONextBox action $key failed", it) }.getOrNull()
+            HookLog.i(TAG, "action $key ok=${result?.getBoolean(C.OK)}")
+            main.post { report(fragment, loader, context, result) }
+        }
+    }
+
+    private fun report(fragment: Any, loader: ClassLoader, context: Context, result: Bundle?) {
+        val message = result?.getString(C.MESSAGE) ?: if (result?.getBoolean(C.OK) == true) null else "ONextBox: failed"
+        message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        if (result == null || !result.getBoolean(C.OK) || result.getBoolean(C.REFRESH)) refresh(fragment, loader)
+    }
+
+    private fun onChange(preference: Any, loader: ClassLoader, handler: (Any?) -> Unit) {
+        val type = ModernReflect.findClass("androidx.preference.Preference\$OnPreferenceChangeListener", loader)
+        val listener = Proxy.newProxyInstance(loader, arrayOf(type)) { proxy, method, args ->
+            when (method.name) {
+                "onPreferenceChange" -> { handler(args?.getOrNull(1)); true }
+                "equals" -> proxy === args?.getOrNull(0)
+                "hashCode" -> System.identityHashCode(proxy)
+                else -> "OnextboxAddonChange"
+            }
+        }
+        call(preference, "setOnPreferenceChangeListener", listener)
+    }
+
+    private fun onClick(preference: Any, loader: ClassLoader, handler: () -> Unit) {
+        val type = ModernReflect.findClass("androidx.preference.Preference\$OnPreferenceClickListener", loader)
+        val listener = Proxy.newProxyInstance(loader, arrayOf(type)) { proxy, method, args ->
+            when (method.name) {
+                "onPreferenceClick" -> { handler(); true }
+                "equals" -> proxy === args?.getOrNull(0)
+                "hashCode" -> System.identityHashCode(proxy)
+                else -> "OnextboxAddonClick"
+            }
+        }
+        call(preference, "setOnPreferenceClickListener", listener)
+    }
+
+    @Volatile private var sliderClass: Class<*>? = null
+
+    private fun hasIntSetter(type: Class<*>, name: String) =
+        type.methods.any { it.name == name && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }
+
+    /**
+     * Stock COUI seek bar row (the thick blue bar inside the card). The class name differs between COUI
+     * versions, so known names come first, then any COUI *SeekBarPreference found in Settings' own APK.
+     * Every candidate and why it was skipped goes to the LSPosed log.
+     */
+    private fun createSlider(loader: ClassLoader, context: Context): Any? {
+        sliderClass?.let { type -> return runCatching { ModernReflect.newInstance(type, context) }.getOrNull() }
+        val discovered = runCatching {
+            @Suppress("DEPRECATION")
+            dalvik.system.DexFile(context.applicationInfo.sourceDir).entries().toList()
+                .filter { it.endsWith("SeekBarPreference") && !it.contains("Vertical") }
+        }.onFailure { HookLog.w(TAG, "Could not list Settings seek bar classes", it) }.getOrDefault(emptyList())
+        HookLog.i(TAG, "Settings seek bar preference classes: $discovered")
+        val ordered = (sliderClasses.dropLast(1) + discovered.filter { it.startsWith("com.coui") || it.startsWith("com.oplus") } +
+            sliderClasses.last()).distinct()
+        for (name in ordered) {
+            val type = ModernReflect.findClassIfExists(name, loader) ?: continue
+            val missing = listOf("setMax").filterNot { hasIntSetter(type, it) } +
+                (if (hasIntSetter(type, "setValue") || hasIntSetter(type, "setProgress")) emptyList() else listOf("setValue/setProgress"))
+            if (missing.isNotEmpty()) {
+                val setters = type.methods.map { it.name }.filter { it.startsWith("set") }.distinct().sorted()
+                HookLog.w(TAG, "Seek bar $name lacks $missing; setters=$setters")
+                continue
+            }
+            val created = runCatching { ModernReflect.newInstance(type, context) }
+                .onFailure { HookLog.w(TAG, "Seek bar $name could not be created", it) }.getOrNull() ?: continue
+            sliderClass = type
+            HookLog.i(TAG, "Seek bar preference: $name")
+            return created
+        }
+        return null
+    }
+
+    private fun create(candidates: List<String>, loader: ClassLoader, context: Context, needs: List<String> = emptyList()): Any? {
+        for (name in candidates) {
+            val type = ModernReflect.findClassIfExists(name, loader) ?: continue
+            // A stock class without the expected int setters would silently show a wrong value.
+            if (needs.any { need -> type.methods.none { it.name == need && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType } }) continue
+            val created = runCatching { ModernReflect.newInstance(type, context) }.getOrNull() ?: continue
+            return created
+        }
+        HookLog.w(TAG, "No stock preference among $candidates")
+        return null
+    }
+
+    private fun add(parent: Any, preference: Any, order: Int) {
+        call(preference, "setOrder", order)
+        check(call(parent, "addPreference", preference) == true) { "Could not add add-on row" }
+    }
+
+    private fun call(owner: Any, name: String, vararg args: Any?) = ModernReflect.callMethod(owner, name, *args)
+}
