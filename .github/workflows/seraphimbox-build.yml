@@ -1,0 +1,113 @@
+name: SeraphimBox build
+run-name: SeraphimBox build (${{ github.ref_name }})
+
+on:
+  push:
+    paths-ignore:
+      - "legacy/**"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: seraphimbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Prepare signing key
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.SERAPHIMBOX_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${KEYSTORE_B64}" ]]; then
+            mkdir -p .ci-signing
+            umask 077
+            printf '%s' "${KEYSTORE_B64}" | base64 -d > .ci-signing/release.jks
+            echo "store=${GITHUB_WORKSPACE}/.ci-signing/release.jks" >> "$GITHUB_OUTPUT"
+            echo "debug=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::SERAPHIMBOX_KEYSTORE_B64 is not set; the APK is signed with a throwaway debug key."
+            echo "store=" >> "$GITHUB_OUTPUT"
+            echo "debug=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build APK
+        shell: bash
+        env:
+          ORG_GRADLE_PROJECT_ONEXTBOX_RELEASE_STORE_FILE: ${{ steps.signing.outputs.store }}
+          ORG_GRADLE_PROJECT_ONEXTBOX_RELEASE_STORE_PASSWORD: ${{ secrets.SERAPHIMBOX_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_ONEXTBOX_RELEASE_KEY_ALIAS: ${{ secrets.SERAPHIMBOX_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_ONEXTBOX_RELEASE_KEY_PASSWORD: ${{ secrets.SERAPHIMBOX_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ( while sleep 120; do echo "[mem] $(date -u +%H:%M:%S) $(free -m | awk '/^Mem:/{print "used " $3 " / " $2 " MB"}')"; done ) &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          ./gradlew :app:assembleRelease \
+            -PONEXTBOX_BUILD_CHANNEL=ci \
+            -PONEXTBOX_BUILD_TIMESTAMP=$(date +%s000) \
+            -PONEXTBOX_CI_SIGN_RELEASE_WITH_DEBUG=${{ steps.signing.outputs.debug }} \
+            --max-workers=2 --no-daemon --console=plain
+          rm -f .ci-signing/release.jks
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk dist/SeraphimBox.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SeraphimBox-apk
+          path: dist/SeraphimBox.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish to ci-latest release (main only)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-latest
+          name: SeraphimBox 최신 빌드
+          prerelease: true
+          files: dist/SeraphimBox.apk
+
+  unit-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest -PONEXTBOX_BUILD_CHANNEL=ci --max-workers=2 --no-daemon --console=plain
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,25 +1,16 @@
-# LeSeraphim 런처
+# SeraphimBox
 
-ColorOS 17 시스템 홈 앱(`com.android.launcher`, 17.5.x)에 기능을 더하는 LSPosed 모듈입니다.
+ColorOS 17 시스템 설정 앱 안에 들어가는 LSPosed 기능 모음입니다.
+설정 첫 화면의 계정 카드 바로 아래 **SeraphimBox** 항목에서 모든 기능을 순정 COUI 화면으로 엽니다.
 
-## 기능
-**애니메이션**
-- 앱 애니메이션 곡선: 기본 / 부드럽게 / 빠르게 / 탄력 있게 / 튀지 않게 (창 스프링의 응답 시간·감쇠비 조절)
-- 레이어 애니메이션 수정: 앱 열기/닫기 때 아이콘 가장자리 확장을 순정에서 제외된 앱에도 적용
-- 등장 애니메이션 끄기: 잠금 해제 시 아이콘이 날아오는 애니메이션 끄기
-
-**하단 바**
-- 하단 바 아이콘 최대 개수: 5 → 최대 8 (간편 모드 제외)
-
-**폴더**
-- 자유 폴더: 크기 조절 틀을 끌어 1×1 · 1×2 · 2×1 · 2×2 · 3×1 · 4×1 · 3×2 로 변경
-- 폴더 크기별 모서리: 1×1 · 1×2 · 2×1 · 2×2 · 3×1 · 4×1 · 3×2 (0~150%)
+- 패키지: `com.leseraphim.seraphimbox` (코드 네임스페이스는 `com.mi.onextbox` 유지)
+- 기반: [ONextBox](https://github.com/MiToverG422/ONextBox) (GPL-3.0). 원래 README는 [README.onextbox.md](README.onextbox.md)
+- 예전 LeSeraphim 런처 모듈 소스는 `legacy/leseraphim-launcher/`에 보관
+- 빌드: GitHub Actions `SeraphimBox build` → 아티팩트 `SeraphimBox-apk`, main은 `ci-latest` 릴리스
 
 ## 설치
-1. [Releases → 최신 빌드](../../releases/tag/latest)에서 `LeSeraphimLauncher.apk` 받아 설치
-2. LSPosed에서 모듈 켜기 → 범위에 **시스템 홈 앱**(com.android.launcher) 선택
-3. 앱에서 기능을 켜고 **런처 재시작** (KernelSU 루트 허용 필요)
-
-설정은 런처가 시작될 때 읽으므로, 바꾼 뒤에는 꼭 런처를 재시작하세요.
+1. ONextBox 앱을 지우고 SeraphimBox APK 설치
+2. LSPosed에서 SeraphimBox 켜고 범위 선택 (설정 앱 `com.android.settings` 포함)
+3. 설정 앱을 다시 열면 계정 카드 아래에 SeraphimBox 항목이 나옵니다
 
 Powered By LeSeraphim
