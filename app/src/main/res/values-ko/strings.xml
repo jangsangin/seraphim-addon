@@ -2614,4 +2614,10 @@
     <string name="settings_addon_sub_pages">세부 메뉴</string>
     <string name="settings_addon_more_features">이 페이지의 다른 기능</string>
     <string name="settings_addon_restart_page">관련 앱 다시 시작</string>
+    <string name="settings_addon_migrate_group">ONextBox에서 옮기기</string>
+    <string name="settings_addon_migrate_title">ONextBox 설정 가져오기</string>
+    <string name="settings_addon_migrate_summary">설치된 ONextBox 앱의 설정을 그대로 복사해요. 거기서 켜 둔 기능이 여기서도 켜져요</string>
+    <string name="settings_addon_migrate_confirm">SeraphimBox 설정을 ONextBox 설정으로 덮어쓸까요? 끝나면 관련 앱을 다시 시작하거나 재부팅하세요</string>
+    <string name="settings_addon_migrate_done">설정 %1$d개를 가져왔어요. 전부 적용하려면 재부팅하세요</string>
+    <string name="settings_addon_migrate_failed">ONextBox 설정을 읽지 못했어요. SeraphimBox에 루트 권한이 있는지 확인하세요</string>
 </resources>

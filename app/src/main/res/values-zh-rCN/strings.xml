@@ -2663,4 +2663,10 @@
     <string name="settings_addon_sub_pages">更多页面</string>
     <string name="settings_addon_more_features">本页其他功能</string>
     <string name="settings_addon_restart_page">重启相关应用</string>
+    <string name="settings_addon_migrate_group">从 ONextBox 迁移</string>
+    <string name="settings_addon_migrate_title">导入 ONextBox 设置</string>
+    <string name="settings_addon_migrate_summary">复制已安装的 ONextBox 应用的全部设置，已开启的功能保持开启</string>
+    <string name="settings_addon_migrate_confirm">用 ONextBox 设置覆盖 SeraphimBox 设置？完成后请重启相关应用或重启设备</string>
+    <string name="settings_addon_migrate_done">已导入 %1$d 项设置。重启设备后全部生效</string>
+    <string name="settings_addon_migrate_failed">无法读取 ONextBox 设置。请确认 SeraphimBox 已获得 Root 权限</string>
 </resources>

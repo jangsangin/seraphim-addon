@@ -18,6 +18,7 @@ import com.mi.onextbox.notipanel.OverlayService
 import com.mi.onextbox.notipanel.PermissionFixer
 import com.mi.onextbox.notipanel.Prefs
 import com.mi.onextbox.ui.common.FeatureCatalogPreference
+import com.mi.onextbox.ui.common.OnextboxMigration
 import com.mi.onextbox.ui.common.restartScopePackages
 import com.mi.onextbox.ui.screens.EnabledFeatureActions
 import com.mi.onextbox.ui.screens.EnabledFeatureCatalog
@@ -83,6 +84,7 @@ internal object SettingsAddonPages {
     private const val ACTION_NP_TEST = "np.test"
     private const val ACTION_NP_FIX = "np.fix"
     private const val ACTION_RESTART_PAGE = "restart.page."
+    private const val ACTION_MIGRATE = "migrate.onextbox"
 
     private val npBooleans = mapOf(
         Prefs.KEY_SIDE_LEFT to false, Prefs.KEY_AUTO_TONE to true, Prefs.KEY_STACK to true,
@@ -243,7 +245,7 @@ internal object SettingsAddonPages {
         val catalog = catalog(context)
         val visible = visibleModes(catalog)
         return listOf(SettingsAddonRow.Category(context.getString(R.string.settings_addon_features))) +
-            children(null, visible).map { pageRow(context, it, catalog, visible) } + mainModule(context)
+            children(null, visible).map { pageRow(context, it, catalog, visible) } + migration(context) + mainModule(context)
     }
 
     /** One app feature page: its sub pages, then every feature on it, then the restart that applies them. */
@@ -309,6 +311,17 @@ internal object SettingsAddonPages {
             extras.forEach { rows += entryRow(context, actions, catalog, it) }
         }
         return rows
+    }
+
+    /** While the old ONextBox app is still installed, offer to copy its settings (features it had on stay on). */
+    private fun migration(context: Context): List<SettingsAddonRow> {
+        if (!OnextboxMigration.legacyInstalled(context)) return emptyList()
+        return listOf(
+            SettingsAddonRow.Category(context.getString(R.string.settings_addon_migrate_group)),
+            SettingsAddonRow.Action(ACTION_MIGRATE, context.getString(R.string.settings_addon_migrate_title),
+                context.getString(R.string.settings_addon_migrate_summary),
+                confirm = context.getString(R.string.settings_addon_migrate_confirm)),
+        )
     }
 
     private fun mainModule(context: Context): List<SettingsAddonRow> = listOf(
@@ -536,6 +549,12 @@ internal object SettingsAddonPages {
                 ?: return SettingsAddonResult(false)
             val packages = featureRestartPackages(mode)
             return if (packages.isEmpty()) SettingsAddonResult(false) else restart(context, packages)
+        }
+        if (key == ACTION_MIGRATE) {
+            val result = OnextboxMigration.import(context)
+            return SettingsAddonResult(result.ok, if (result.ok)
+                context.getString(R.string.settings_addon_migrate_done, result.values)
+                else context.getString(R.string.settings_addon_migrate_failed), refresh = true)
         }
         return when (key) {
             ACTION_RESTART_SYSTEMUI -> restart(context, listOf(SYSTEMUI))

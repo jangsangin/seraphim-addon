@@ -102,7 +102,8 @@ object ConfigBackup {
         val root = JSONObject(jsonText)
         require(root.get("version") == BACKUP_VERSION) { "Unsupported config version" }
         val packageName = root.optString("packageName")
-        require(packageName == context.packageName || packageName == "com.mi.fluidbox") {
+        require(packageName == context.packageName || packageName == "com.mi.fluidbox" ||
+            packageName == OnextboxMigration.LEGACY_PACKAGE) {
             "Config belongs to another app"
         }
         val prefsRoot = root.getJSONObject("preferences")

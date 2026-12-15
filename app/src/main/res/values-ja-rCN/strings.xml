@@ -2612,4 +2612,10 @@
     <string name="settings_addon_sub_pages">その他のページ</string>
     <string name="settings_addon_more_features">このページの他の機能</string>
     <string name="settings_addon_restart_page">関連アプリを再起動</string>
+    <string name="settings_addon_migrate_group">Move from ONextBox</string>
+    <string name="settings_addon_migrate_title">Import ONextBox settings</string>
+    <string name="settings_addon_migrate_summary">Copies every setting from the installed ONextBox app, so features you turned on there stay on</string>
+    <string name="settings_addon_migrate_confirm">Overwrite SeraphimBox settings with the ONextBox ones? Restart the affected apps or reboot afterwards</string>
+    <string name="settings_addon_migrate_done">Imported %1$d settings. Reboot to apply everything</string>
+    <string name="settings_addon_migrate_failed">Could not read ONextBox settings. Check that SeraphimBox has root access</string>
 </resources>
