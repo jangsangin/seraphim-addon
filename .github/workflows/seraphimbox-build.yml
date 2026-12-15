@@ -71,6 +71,19 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/release/*.apk dist/SeraphimBox.apk
 
+      - name: Check YukiHookAPI module layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=dist/SeraphimBox.apk
+          entry=$(unzip -p "$apk" assets/xposed_init | tr -d '[:space:]')
+          echo "xposed_init: $entry"
+          [[ "$entry" == "com.mi.onextbox.lsp.yuki.SeraphimBoxXposedInit" ]] || { echo "::error::unexpected xposed_init"; exit 1; }
+          unzip -p "$apk" 'classes*.dex' | grep -aq "SeraphimBoxXposedInit" || { echo "::error::entry class missing from dex"; exit 1; }
+          if unzip -l "$apk" | grep -q "META-INF/xposed/"; then echo "::error::libxposed metadata left in the APK"; exit 1; fi
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          "$aapt2" dump xmltree "$apk" --file AndroidManifest.xml | grep -A1 -E '"xposed(module|minversion|sharedprefs|scope)"'
+
       - uses: actions/upload-artifact@v7
         with:
           name: SeraphimBox-apk
