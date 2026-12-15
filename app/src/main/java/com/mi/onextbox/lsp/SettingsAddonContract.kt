@@ -12,6 +12,8 @@ internal object SettingsAddonContract {
     const val METHOD_PAGE = "page"
     const val METHOD_SET = "set"
     const val METHOD_ACTION = "action"
+    /** Starts the app process only (first configuration sync); returns an empty OK bundle. */
+    const val METHOD_PING = "ping"
 
     /** Fragment argument that marks a stock Settings fragment as an ONextBox add-on page. */
     const val PAGE_ARG = "onextbox_addon_page"

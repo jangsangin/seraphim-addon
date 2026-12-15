@@ -195,6 +195,8 @@ class OosLspModuleEntry : XposedModule() {
         if (!HookConfigSnapshot.isAvailable) {
             // Restoring a persisted identity must not wait for app-side preference sync.
             preparePhoneRecovery(target)
+            // SeraphimBox has no launcher entry: let Settings start the app once so it publishes its configuration.
+            if (target.packageName == PACKAGE_SETTINGS && processName == PACKAGE_SETTINGS) ModuleWake.wakeFromSettings()
             deferLifecycle(target.export())
             // READY may have drained the mailbox between the check and this enqueue.
             observedPreferences?.let(::replayWhenPreferencesReady)
