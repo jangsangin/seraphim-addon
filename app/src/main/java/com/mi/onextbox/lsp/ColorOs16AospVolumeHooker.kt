@@ -3,7 +3,7 @@ package com.mi.onextbox.lsp
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.ref.WeakReference
 
 /** C16 exposes an OEM provider factory and the legacy AOSP dialog, not C17's plugin factory. */

@@ -8,7 +8,7 @@ import android.os.Bundle
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernReflect
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.util.WeakHashMap
 
 /** Only the native Settings home owns this preference; no global resource replacement. */

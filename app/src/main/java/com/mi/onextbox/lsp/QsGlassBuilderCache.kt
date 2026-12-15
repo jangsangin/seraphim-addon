@@ -4,7 +4,7 @@ import android.annotation.SuppressLint
 import android.graphics.RuntimeShader
 import com.mi.onextbox.lsp.compat.HookActivationScope
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Modifier
 
 /** The native cache shares the compiled program. Every constructor still gets its own builder. */

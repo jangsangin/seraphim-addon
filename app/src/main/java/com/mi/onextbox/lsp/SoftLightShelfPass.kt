@@ -16,7 +16,7 @@ import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHotReloadSession
 import com.mi.onextbox.lsp.compat.ModernReflect
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Method
 import java.util.WeakHashMap
 import kotlin.math.roundToInt

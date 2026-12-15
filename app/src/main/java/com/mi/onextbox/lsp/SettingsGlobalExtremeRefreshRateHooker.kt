@@ -11,7 +11,7 @@ import android.view.Display
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernReflect as XposedHelpers
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Method
 import kotlin.math.abs
 

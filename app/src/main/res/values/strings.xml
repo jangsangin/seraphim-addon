@@ -394,8 +394,8 @@
     <string name="about_reference_junit_title">JUnit</string>
     <string name="about_reference_oshin_summary">suqi8 · AGPL-3.0</string>
     <string name="about_reference_oshin_title">OShin</string>
-    <string name="about_reference_xposed_api_summary">libxposed · Apache-2.0</string>
-    <string name="about_reference_xposed_api_title">libxposed API</string>
+    <string name="about_reference_xposed_api_summary">HighCapable · Apache-2.0</string>
+    <string name="about_reference_xposed_api_title">YukiHookAPI</string>
     <string name="about_reference_luckytool_summary">luckyzyx · GPL-3.0</string>
     <string name="about_reference_luckytool_title">LuckyTool</string>
     <string name="about_reference_inxlocker_title">InxLocker</string>

@@ -2,17 +2,17 @@ package com.mi.onextbox.lsp.compat
 
 import android.content.SharedPreferences
 import android.util.Log
-import io.github.libxposed.api.XposedModule
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.util.concurrent.ConcurrentHashMap
 
-/** Process-local access to the API 102 module instance and framework-owned config. */
+/** Process-local access to the YukiHookAPI hook engine and the module's shared config. */
 internal object ModernHookRuntime {
     private val remotePreferences = ConcurrentHashMap<String, SharedPreferences>()
 
     @Volatile
-    private var module: XposedModule? = null
+    private var module: XposedInterface? = null
 
-    fun attach(module: XposedModule) {
+    fun attach(module: XposedInterface) {
         this.module = module
     }
 
@@ -22,8 +22,8 @@ internal object ModernHookRuntime {
 
     fun remotePreferences(group: String): SharedPreferences? = remotePreferences[group]
 
-    fun requireModule(): XposedModule = checkNotNull(module) {
-        "Modern Xposed runtime is not attached"
+    fun requireModule(): XposedInterface = checkNotNull(module) {
+        "YukiHookAPI runtime is not attached"
     }
 
     fun log(priority: Int, tag: String, message: String, throwable: Throwable? = null) {

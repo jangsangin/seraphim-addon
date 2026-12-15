@@ -6,7 +6,7 @@ import android.provider.Settings
 import android.view.View
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 
 /** C17 has a real Settings volume panel, but no active AOSP Compose panel navigator. */
 internal object AospVolumePanelHooker {

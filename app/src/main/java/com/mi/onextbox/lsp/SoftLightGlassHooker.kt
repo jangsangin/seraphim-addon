@@ -26,7 +26,7 @@ import com.mi.onextbox.lsp.compat.ModernHookRuntime
 import com.mi.onextbox.lsp.compat.ModernHotReloadSession
 import com.mi.onextbox.lsp.compat.ModernReflect
 import com.mi.onextbox.lsp.compat.SafeModeRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.io.File
 import java.lang.reflect.Executable
 import java.lang.reflect.Method

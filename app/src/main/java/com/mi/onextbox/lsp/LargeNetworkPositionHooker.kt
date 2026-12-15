@@ -6,7 +6,7 @@ import android.widget.LinearLayout
 import com.mi.onextbox.lsp.compat.AdaptationHookGate
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.util.IdentityHashMap

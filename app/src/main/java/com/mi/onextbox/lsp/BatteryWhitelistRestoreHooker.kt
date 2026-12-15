@@ -4,7 +4,7 @@ import com.mi.onextbox.lsp.LspConfig.BatteryFeature
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Method
 
 internal object BatteryWhitelistRestoreHooker {

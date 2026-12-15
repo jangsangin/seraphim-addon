@@ -9,7 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.util.concurrent.ConcurrentHashMap
 import java.util.WeakHashMap
 

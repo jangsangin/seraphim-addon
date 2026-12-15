@@ -9,7 +9,7 @@ import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
 import com.mi.onextbox.lsp.compat.ModernReflect as Reflect
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.util.concurrent.ConcurrentHashMap
 
 internal fun fluidCloudAnimationPolicy(loader: ClassLoader): java.lang.reflect.Method {

@@ -4,7 +4,7 @@ import android.opengl.EGL14
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Method
 
 internal object CameraPaletteHooker {

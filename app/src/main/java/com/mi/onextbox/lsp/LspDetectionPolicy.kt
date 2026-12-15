@@ -34,13 +34,15 @@ internal object LspDetectionPolicy {
             if (framework == null) "config_db" else "config_db+framework_service", reason,
         )
         if (moduleState == LspModuleState.DISABLED) return result(LspStatus.DISABLED, "config_disabled")
-        if (framework != null && framework.apiVersion < 102) return result(LspStatus.API_UNSUPPORTED, "api_unsupported")
+        // YukiHookAPI runs on the legacy Xposed API; LSPosed's new XSharedPreferences needs API 93.
+        if (framework != null && framework.apiVersion in 0 until MIN_XPOSED_API) return result(LspStatus.API_UNSUPPORTED, "api_unsupported")
         if (moduleState == LspModuleState.UNKNOWN) return result(LspStatus.UNKNOWN, "config_unavailable")
         if (scopes == null) return result(LspStatus.UNKNOWN, "scope_unavailable")
         if (scopes.isEmpty()) return result(LspStatus.MISSING_SCOPE, "scope_empty")
         if (missing.isNotEmpty()) return result(LspStatus.MISSING_SCOPE, "scope_incomplete")
         if (framework == null) return result(LspStatus.WAITING_CONNECTION, "service_unavailable")
-        val running = framework.runningTargets ?: return result(LspStatus.UNKNOWN, "targets_unavailable")
+        // The legacy API cannot list loaded processes: an enabled, fully scoped module is ready.
+        val running = framework.runningTargets ?: return result(LspStatus.READY, "ready")
         val scoped = running.filter { target ->
             target.uid >= 0 && (if (isSystem(target.processName)) target.uid == 1000
                 else target.uid < 10_000 || target.uid / 100_000 == userId) &&
@@ -62,6 +64,8 @@ internal object LspDetectionPolicy {
         }
         return result(LspStatus.READY, "ready")
     }
+
+    const val MIN_XPOSED_API = 93
 
     private fun isSystem(process: String) = process == "system" || process == "system_server"
 }

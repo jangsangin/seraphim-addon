@@ -2,7 +2,7 @@ package com.mi.onextbox.lsp
 
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHotReloadSession
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Method
 
 internal object CameraAiCompositionHooker {

@@ -7,7 +7,7 @@ import android.content.res.Resources
 import android.util.TypedValue
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernReflect as XposedHelpers
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Method
 
 object FrameworkHooker {

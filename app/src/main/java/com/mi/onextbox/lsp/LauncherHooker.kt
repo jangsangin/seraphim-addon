@@ -2,7 +2,7 @@ package com.mi.onextbox.lsp
 
 import com.mi.onextbox.lsp.compat.HookActivationScope
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import android.content.Context
 import android.view.View
 import com.mi.onextbox.lsp.compat.ModernHookBridge as XposedBridge

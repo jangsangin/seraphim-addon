@@ -1,6 +1,6 @@
 package com.mi.onextbox.lsp.compat
 
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Executable
 import java.util.concurrent.ConcurrentHashMap
 

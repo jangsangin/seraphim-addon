@@ -13,7 +13,7 @@ import android.widget.FrameLayout
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernReflect as Reflect
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import kotlin.math.roundToInt

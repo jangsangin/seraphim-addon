@@ -12,7 +12,7 @@ import android.os.Looper
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.ref.WeakReference
 import java.lang.reflect.Executable
 import java.lang.reflect.Method

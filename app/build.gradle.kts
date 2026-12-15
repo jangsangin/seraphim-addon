@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
 }
 
 // Isolated donor bytecode links to SystemUI's Compose runtime, never the module's Compose.
@@ -96,7 +97,7 @@ val oNextBoxBuildTime = DateTimeFormatter
     .ofPattern("yyyy-MM-dd HH:mm:ss 'UTC+8'")
     .withZone(ZoneId.of("Asia/Shanghai"))
     .format(Instant.ofEpochMilli(oNextBoxBuildTimestamp))
-val libxposedApiVersion = libs.versions.libxposed.get()
+val yukiHookApiVersion = libs.versions.yukihookapi.get()
 
 // Local credentials stay ignored; CI/project properties take precedence.
 val localSigningProperties = Properties().apply {
@@ -139,7 +140,7 @@ android {
         buildConfigField("String", "APP_VERSION_CODE_LABEL", "\"$appVersionCodeLabel\"")
         buildConfigField("String", "APP_BUILD_TIME", "\"$oNextBoxBuildTime\"")
         buildConfigField("long", "APP_BUILD_TIMESTAMP", "${oNextBoxBuildTimestamp}L")
-        buildConfigField("String", "LIBXPOSED_API_VERSION", "\"$libxposedApiVersion\"")
+        buildConfigField("String", "YUKIHOOKAPI_VERSION", "\"$yukiHookApiVersion\"")
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -315,11 +316,12 @@ dependencies {
     // LSPosed ecosystem utility
     implementation(libs.hidden.api.bypass)
     implementation(libs.dexkit)
-    // Modern Xposed API is supplied by the framework in hooked processes.
-    compileOnly(libs.libxposed.api)
-    testImplementation(libs.libxposed.api)
-    // Module-app communication for modern remote preferences.
-    implementation(libs.libxposed.service)
+    // YukiHookAPI: hook entry (KSP-generated xposed_init), hooking and module status.
+    implementation(libs.yukihookapi.api)
+    ksp(libs.yukihookapi.ksp.xposed)
+    // Legacy Xposed API is supplied by LSPosed in hooked processes.
+    compileOnly(libs.xposed.api)
+    testImplementation(libs.xposed.api)
 }
 
 val verifyLocalCoui by tasks.registering {

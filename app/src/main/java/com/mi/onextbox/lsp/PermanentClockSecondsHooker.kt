@@ -4,7 +4,7 @@ import android.os.Handler
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernReflect as Reflect
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -23,7 +23,7 @@ internal object PermanentClockSecondsHooker {
         val stat = Reflect.findClass(ClockPeriodHooker.STAT_CLOCK, loader)
         val tuning = stat.getDeclaredMethod("onTuningChanged", String::class.java, String::class.java)
         val original = com.mi.onextbox.lsp.compat.ModernHookRuntime.requireModule().getInvoker(tuning)
-            .setType(io.github.libxposed.api.XposedInterface.Invoker.Type.ORIGIN)
+            .setType(com.mi.onextbox.lsp.yuki.XposedInterface.Invoker.Type.ORIGIN)
         val tuningState = stat.getDeclaredField("tuningState").apply { isAccessible = true }
         val values = java.util.WeakHashMap<android.view.View, String?>()
         // The native tuner also accepts 2 to hide the entire clock. Preserve that choice.

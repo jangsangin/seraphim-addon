@@ -4,7 +4,7 @@ import android.content.Context
 import com.mi.onextbox.R
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Method
 
 internal object GalleryNativeFilterGroups {

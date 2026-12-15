@@ -1,8 +1,10 @@
 package com.mi.onextbox.lsp
 
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
-import io.github.libxposed.service.HookedTarget
-import io.github.libxposed.service.XposedService
+import com.highcapable.yukihookapi.YukiHookAPI
 
 data class LspLoadedTarget(
     val processName: String,
@@ -28,23 +30,48 @@ internal fun formatLspFrameworkVersion(
     val title = listOf(name.trim().ifBlank { "LSPosed" }, version.trim())
         .filter(String::isNotBlank).joinToString(" ")
     val build = versionCode?.takeIf { it > 0 }?.let { " ($it)" }.orEmpty()
-    return "$title$build / API $api"
+    return "$title$build / YukiHookAPI · API $api"
+}
+
+/**
+ * The hook framework as the SeraphimBox app sees it under YukiHookAPI (legacy Xposed API).
+ *
+ * LSPosed hooks an enabled module's own process so that MODE_WORLD_READABLE preferences work
+ * ("new XSharedPreferences"); opening the shared group therefore proves the module is enabled.
+ */
+class ModuleFramework private constructor(val preferences: SharedPreferences) {
+    val frameworkName: String get() = runCatching { YukiHookAPI.Status.Executor.name }.getOrDefault("LSPosed")
+    val frameworkVersion: String get() = runCatching { YukiHookAPI.Status.Executor.versionName }.getOrDefault("")
+    val apiVersion: Int get() = runCatching { YukiHookAPI.Status.Executor.apiLevel }.getOrDefault(-1)
+    /** True once YukiHookAPI saw the module app itself hooked (needs the module in its own scope). */
+    val moduleActive: Boolean get() = runCatching { YukiHookAPI.Status.isModuleActive }.getOrDefault(false)
+
+    companion object {
+        /** Null while LSPosed has not enabled SeraphimBox: world-readable preferences are refused then. */
+        @SuppressLint("WorldReadableFiles")
+        @Suppress("DEPRECATION")
+        fun open(context: Context, group: String): ModuleFramework? = try {
+            ModuleFramework(context.getSharedPreferences(group, Context.MODE_WORLD_READABLE))
+        } catch (_: SecurityException) {
+            null
+        }
+    }
 }
 
 /** Live framework queries, shared with preference synchronization. */
 object LspFrameworkService {
-    private const val TAG = "ONextBox-XposedService"
+    private const val TAG = "SeraphimBox-Framework"
     private val serviceLock = Any()
 
     @Volatile
-    private var service: XposedService? = null
+    private var service: ModuleFramework? = null
 
-    fun bind(bound: XposedService) {
+    fun bind(bound: ModuleFramework) {
         synchronized(serviceLock) { service = bound }
         LsposedScopeRequester.onFrameworkServiceChanged()
     }
 
-    fun unbind(bound: XposedService): Boolean {
+    fun unbind(bound: ModuleFramework): Boolean {
         val removed = synchronized(serviceLock) {
             if (service !== bound) false else {
                 service = null
@@ -55,28 +82,15 @@ object LspFrameworkService {
         return removed
     }
 
-    fun isCurrent(bound: XposedService): Boolean = service === bound
+    fun isCurrent(bound: ModuleFramework): Boolean = service === bound
 
+    /** The legacy Xposed API has no scope requests: callers fall back to opening the LSPosed manager. */
     fun requestScopes(packages: Set<String>): Boolean {
-        val bound = service ?: return false
-        return runCatching {
-            val missing = (packages - bound.scope.toSet()).sorted()
-            if (missing.isNotEmpty()) {
-                bound.requestScope(missing, object : XposedService.OnScopeEventListener {
-                    override fun onScopeRequestApproved(approved: List<String>) {
-                        if (isCurrent(bound)) LsposedScopeRequester.onFrameworkServiceChanged()
-                    }
-                    override fun onScopeRequestFailed(message: String) {
-                        Log.w(TAG, "Scope request failed: $message")
-                        if (isCurrent(bound)) LsposedScopeRequester.onFrameworkServiceChanged()
-                    }
-                })
-            }
-            true
-        }.onFailure { Log.w(TAG, "Dynamic scope request unavailable", it) }.getOrDefault(false)
+        if (packages.isNotEmpty()) Log.i(TAG, "Add to the LSPosed scope by hand: ${packages.sorted()}")
+        return false
     }
 
-    internal fun publishIfCurrent(bound: XposedService, publish: () -> Unit): Boolean =
+    internal fun publishIfCurrent(bound: ModuleFramework, publish: () -> Unit): Boolean =
         synchronized(serviceLock) {
             if (service !== bound) false else {
                 publish()
@@ -86,40 +100,12 @@ object LspFrameworkService {
 
     fun readSnapshot(): LspFrameworkSnapshot? {
         val bound = service ?: return null
-        val api = try {
-            bound.apiVersion
-        } catch (error: RuntimeException) {
-            Log.w(TAG, "Framework query failed: ${error.javaClass.simpleName}")
-            unbind(bound)
-            return null
-        }
+        val api = bound.apiVersion
         val version = runCatching {
-            formatLspFrameworkVersion(
-                bound.frameworkName,
-                bound.frameworkVersion,
-                runCatching { bound.frameworkVersionCode.toLong() }.getOrNull(),
-                api,
-            )
+            formatLspFrameworkVersion(bound.frameworkName, bound.frameworkVersion, null, api)
         }.getOrNull()
-        val scopes = runCatching { bound.scope.toSet() }.onFailure {
-            Log.w(TAG, "Scope query failed: ${it.javaClass.simpleName}")
-        }.getOrNull()
-        val targets = if (api >= XposedService.API_102) {
-            runCatching {
-                bound.runningTargets.map { target ->
-                    LspLoadedTarget(
-                        processName = target.processName,
-                        uid = target.uid,
-                        current = target.state == HookedTarget.State.UP_TO_DATE,
-                        loadedVersionCode = target.loadedVersionCode,
-                        reloadFailed = target.state == HookedTarget.State.FAILED,
-                    )
-                }
-            }.onFailure {
-                Log.w(TAG, "Loaded-target query failed: ${it.javaClass.simpleName}")
-            }.getOrNull()
-        } else null
         if (!isCurrent(bound)) return null
-        return LspFrameworkSnapshot(api, version, scopes, targets)
+        // Scopes come from LSPosed's database (LsposedScopeRequester); loaded targets are not reported.
+        return LspFrameworkSnapshot(api, version, null, null)
     }
 }

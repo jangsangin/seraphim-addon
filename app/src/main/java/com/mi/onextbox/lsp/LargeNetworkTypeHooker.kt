@@ -4,7 +4,7 @@ import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import android.graphics.Typeface
 import android.widget.TextView
 import java.util.concurrent.atomic.AtomicBoolean
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 
 /** Select the ROM's complete big-type layout (including 3G/4G), not fake network data. */
 internal object LargeNetworkTypeHooker {

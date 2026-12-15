@@ -3,7 +3,7 @@ package com.mi.onextbox.lsp
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHotReloadSession
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import android.os.Handler
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean

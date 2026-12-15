@@ -10,7 +10,7 @@ import android.os.Handler
 import android.os.Message
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap

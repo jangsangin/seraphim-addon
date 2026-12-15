@@ -3,7 +3,7 @@ package com.mi.onextbox.lsp
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
 import com.mi.onextbox.lsp.compat.ModernReflect
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 
 /** Follow the OEM connection state without changing Bluetooth or quick-settings behavior. */
 internal object DisconnectedBluetoothIconHooker {

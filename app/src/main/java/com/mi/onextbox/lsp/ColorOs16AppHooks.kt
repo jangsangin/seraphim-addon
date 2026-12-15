@@ -6,7 +6,7 @@ import android.content.DialogInterface
 import android.provider.Settings
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 
 /** App adapters checked against the PMA110 16.0.10.501 package capture. */
 internal object ColorOs16AppHooks {

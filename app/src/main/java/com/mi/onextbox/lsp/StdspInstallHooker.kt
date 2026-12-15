@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 
 internal object StdspInstallHooker {
     fun hook(loader: ClassLoader) {

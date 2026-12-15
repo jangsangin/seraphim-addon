@@ -2,7 +2,7 @@ package com.mi.onextbox.lsp
 
 import android.widget.FrameLayout
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.util.WeakHashMap
 
 internal class NetworkSpeedVisibility(viewClass: Class<*>, stateClass: Class<*>) {

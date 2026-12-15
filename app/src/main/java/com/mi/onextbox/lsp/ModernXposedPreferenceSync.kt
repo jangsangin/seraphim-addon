@@ -2,11 +2,7 @@ package com.mi.onextbox.lsp
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
-import io.github.libxposed.service.XposedService
-import io.github.libxposed.service.XposedServiceHelper
 import com.mi.onextbox.lsp.compat.MODERN_PREFERENCES_READY_KEY
 import com.mi.onextbox.lsp.compat.MODERN_PREFERENCES_REVISION_KEY
 import java.util.concurrent.Executors
@@ -15,8 +11,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicLong
 
-/** Mirrors the app's feature preferences into framework-owned modern preferences. */
-object ModernXposedPreferenceSync : XposedServiceHelper.OnServiceListener {
+/**
+ * Mirrors the app's feature preferences into the world-readable group that hooked processes read
+ * through LSPosed's XSharedPreferences (YukiHookAPI module, legacy Xposed API).
+ */
+object ModernXposedPreferenceSync {
     @Volatile var lastDiagnosticWrite: Long = 0L
         private set
     @Volatile var lastDiagnosticError: String? = null
@@ -35,8 +34,8 @@ object ModernXposedPreferenceSync : XposedServiceHelper.OnServiceListener {
         initialize(context)
         initializer.submit {
             val local = checkNotNull(localPreferences)
-            val bound = checkNotNull(remoteBinding.get()) { "Xposed service is not connected" }
-            check(LspFrameworkService.isCurrent(bound.service)) { "Xposed service changed" }
+            val bound = checkNotNull(remoteBinding.get()) { "LSPosed has not enabled SeraphimBox" }
+            check(LspFrameworkService.isCurrent(bound.service)) { "Module framework changed" }
             val before = local.all
             val editor = local.edit()
             if (featuresOnly) before.keys.filter { !it.startsWith("developer_") && !it.startsWith("__") }.forEach(editor::remove)
@@ -61,7 +60,7 @@ object ModernXposedPreferenceSync : XposedServiceHelper.OnServiceListener {
             }
         }.get()
     }
-    private const val TAG = "ONextBox-XposedService"
+    private const val TAG = "SeraphimBox-Prefs"
     private const val GROUP = "lsp_features"
 
     private val initialized = AtomicBoolean(false)
@@ -69,12 +68,11 @@ object ModernXposedPreferenceSync : XposedServiceHelper.OnServiceListener {
     private val initializer = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "ONextBox-XposedInit").apply { isDaemon = true }
     }
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
     private var localPreferences: SharedPreferences? = null
 
-    private data class RemoteBinding(val service: XposedService, val preferences: SharedPreferences,
+    private data class RemoteBinding(val service: ModuleFramework, val preferences: SharedPreferences,
         var mirrored: MutableMap<String, Any?>? = null)
     private val remoteBinding = AtomicReference<RemoteBinding?>(null)
 
@@ -97,7 +95,7 @@ object ModernXposedPreferenceSync : XposedServiceHelper.OnServiceListener {
         initializer.submit {
             try {
                 val local = checkNotNull(localPreferences) { "Local preferences are not ready" }
-                val bound = checkNotNull(remoteBinding.get()) { "Xposed service is not connected" }
+                val bound = checkNotNull(remoteBinding.get()) { "LSPosed has not enabled SeraphimBox" }
                 commitConfirmedBooleanPreference(local, bound.preferences, key, value, ::stampPublication) {
                     LspFrameworkService.isCurrent(bound.service)
                 }
@@ -121,7 +119,7 @@ object ModernXposedPreferenceSync : XposedServiceHelper.OnServiceListener {
         initializer.submit {
             try {
                 val local = checkNotNull(localPreferences) { "Local preferences are not ready" }
-                val bound = checkNotNull(remoteBinding.get()) { "Xposed service is not connected" }
+                val bound = checkNotNull(remoteBinding.get()) { "LSPosed has not enabled SeraphimBox" }
                 commitConfirmedIntPreference(local, bound.preferences, key, value, ::stampPublication) {
                     LspFrameworkService.isCurrent(bound.service)
                 }
@@ -144,7 +142,7 @@ object ModernXposedPreferenceSync : XposedServiceHelper.OnServiceListener {
         initializer.submit {
             try {
                 val local = checkNotNull(localPreferences) { "Local preferences are not ready" }
-                val bound = checkNotNull(remoteBinding.get()) { "Xposed service is not connected" }
+                val bound = checkNotNull(remoteBinding.get()) { "LSPosed has not enabled SeraphimBox" }
                 commitConfirmedStringPreference(local, bound.preferences, key, value, ::stampPublication) {
                     LspFrameworkService.isCurrent(bound.service)
                 }
@@ -210,25 +208,38 @@ object ModernXposedPreferenceSync : XposedServiceHelper.OnServiceListener {
                 ConfigSyncStatus.failed("local preferences")
             }
             // The framework connection does not depend on local preference initialization.
-            if (listenerRegistered.compareAndSet(false, true)) {
-                mainHandler.post { XposedServiceHelper.registerListener(this) }
-            }
+            if (listenerRegistered.compareAndSet(false, true)) connect(appContext)
         }
     }
 
-    override fun onServiceBind(service: XposedService) {
+    /**
+     * World-readable preferences only open once LSPosed enabled the module, and the module process
+     * must restart to pick that up; retry a few times for a manager that enables it while we run.
+     */
+    private fun connect(context: Context, attempt: Int = 0) {
+        val framework = ModuleFramework.open(context, GROUP)
+        if (framework != null) {
+            onServiceBind(framework)
+            return
+        }
+        if (attempt == 0) Log.w(TAG, "SeraphimBox is not enabled in LSPosed yet; settings stay local")
+        if (attempt < 5) initializer.schedule({ connect(context, attempt + 1) }, 2L shl attempt, TimeUnit.SECONDS)
+    }
+
+    private fun onServiceBind(service: ModuleFramework) {
         LspFrameworkService.bind(service)
         initializer.execute {
             if (!LspFrameworkService.isCurrent(service)) return@execute
             runCatching {
-                val remote = service.getRemotePreferences(GROUP)
+                val remote = service.preferences
                 if (!LspFrameworkService.publishIfCurrent(service) {
                         remoteBinding.set(RemoteBinding(service, remote))
                     }) return@execute
                 if (LspFrameworkService.isCurrent(service)) {
                     localPreferences?.let { copyAll(it, checkNotNull(remoteBinding.get())) }
                 }
-                Log.i(TAG, "Connected to ${service.frameworkName} API ${service.apiVersion}")
+                Log.i(TAG, "Connected to ${service.frameworkName} API ${service.apiVersion} via YukiHookAPI " +
+                    "(module status ${service.moduleActive})")
             }.onFailure {
                 clearRemoteBinding(service)
                 Log.w(TAG, "Unable to initialize remote preferences", it)
@@ -237,14 +248,7 @@ object ModernXposedPreferenceSync : XposedServiceHelper.OnServiceListener {
         }
     }
 
-    override fun onServiceDied(service: XposedService) {
-        val wasCurrent = LspFrameworkService.unbind(service)
-        clearRemoteBinding(service)
-        if (!wasCurrent) return
-        Log.w(TAG, "Xposed service disconnected")
-    }
-
-    private fun clearRemoteBinding(service: XposedService) {
+    private fun clearRemoteBinding(service: ModuleFramework) {
         while (true) {
             val bound = remoteBinding.get() ?: return
             if (bound.service !== service || remoteBinding.compareAndSet(bound, null)) return

@@ -3,7 +3,7 @@ package com.mi.onextbox.lsp
 import android.os.Handler
 import android.os.Looper
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Proxy
 
 internal object AospVolumeHooker {

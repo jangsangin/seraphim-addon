@@ -10,7 +10,7 @@ import android.os.UserHandle
 import android.view.KeyEvent
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 
 internal object SideKeyHooker {
     private const val TAG = "ONextBox-SideKey"

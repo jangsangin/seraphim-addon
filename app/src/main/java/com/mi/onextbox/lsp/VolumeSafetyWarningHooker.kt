@@ -3,7 +3,7 @@ package com.mi.onextbox.lsp
 import android.media.AudioManager
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernReflect
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 
 internal object VolumeSafetyWarningHooker {
     private const val TAG = "ONextBox-VolumeSafety"

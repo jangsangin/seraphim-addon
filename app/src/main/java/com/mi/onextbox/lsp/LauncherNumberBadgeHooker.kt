@@ -38,7 +38,7 @@ internal object LauncherNumberBadgeHooker {
         fun hookSupport(cls: Class<*>, name: String, keyPrefix: String): Int {
             val methods = cls.declaredMethods.filter { it.name == name }
             methods.forEachIndexed { i, m ->
-                val hook = io.github.libxposed.api.XposedInterface.Hooker { chain ->
+                val hook = com.mi.onextbox.lsp.yuki.XposedInterface.Hooker { chain ->
                     if (enabled()) true else chain.proceed()
                 }
                 if (migrate) ModernHookRegistry.installFastMigrating("$TAG:$keyPrefix$i", m, 0, hook)

@@ -20,7 +20,7 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
-# Keep modern LSPosed API entry class name referenced by META-INF/xposed/java_init.list.
+# Feature dispatcher called from the YukiHookAPI entry.
 -keep class com.mi.onextbox.lsp.OosLspModuleEntry { *; }
 -keepnames class kotlin.Pair
 
@@ -33,3 +33,8 @@
 
 # Keep the notification panel's Android component names stable across updates.
 -keep class com.mi.onextbox.notipanel.** { *; }
+
+# YukiHookAPI: assets/xposed_init names the KSP-generated SeraphimBoxXposedInit, which calls HookEntry.
+-keep class com.mi.onextbox.lsp.yuki.** { *; }
+# The legacy Xposed API is supplied by LSPosed in hooked processes (compileOnly).
+-dontwarn de.robv.android.xposed.**

@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Method
 import org.luckypray.dexkit.DexKitBridge
 

@@ -9,7 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import com.mi.onextbox.lsp.compat.*
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.util.function.Consumer

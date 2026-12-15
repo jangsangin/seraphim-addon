@@ -173,7 +173,7 @@ private const val JETPACK_COMPOSE_URL = "https://developer.android.com/jetpack/c
 private const val ANDROIDX_URL = "https://developer.android.com/jetpack/androidx"
 private const val ANDROIDX_PALETTE_URL = "https://developer.android.com/develop/ui/views/graphics/palette-colors"
 private const val MATERIAL_ICONS_URL = "https://developer.android.com/reference/kotlin/androidx/compose/material/icons/package-summary"
-private const val XPOSED_API_URL = "https://github.com/libxposed/api"
+private const val XPOSED_API_URL = "https://github.com/HighCapable/YukiHookAPI"
 private const val GAZE_CAPSULE_URL = "https://github.com/Mocha-Realm/gaze"
 private const val KOTLIN_URL = "https://kotlinlang.org/"
 private const val KSP_URL = "https://github.com/google/ksp"
@@ -457,7 +457,7 @@ private fun AboutVersionDetails(
             "${stringResource(R.string.about_detail_build_timestamp)}: ${BuildConfig.APP_BUILD_TIMESTAMP}",
         )
         AboutDetailText(
-            "${stringResource(R.string.about_reference_xposed_api_title)}: ${BuildConfig.LIBXPOSED_API_VERSION}",
+            "${stringResource(R.string.about_reference_xposed_api_title)}: ${BuildConfig.YUKIHOOKAPI_VERSION}",
         )
     }
 }
@@ -1665,11 +1665,6 @@ fun AboutReferencesPage() {
             titleRes = R.string.about_reference_xposed_api_title,
             summaryRes = R.string.about_reference_xposed_api_summary,
             url = XPOSED_API_URL,
-        ),
-        AboutLinkItem(
-            titleRes = R.string.about_reference_xposed_service_title,
-            summaryRes = R.string.about_reference_xposed_service_summary,
-            url = "https://github.com/libxposed/service",
         ),
         AboutLinkItem(
             titleRes = R.string.about_reference_material_kolor_title,

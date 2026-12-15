@@ -9,7 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.Modifier
 
 internal object FluidCloudBrowserHooker {

@@ -173,7 +173,7 @@ internal object NotificationRemovalHooker {
         HookLog.i(TAG, "${feature.name}: $count producer hooks")
     }
 
-    private fun install(method: Method, callback: io.github.libxposed.api.XposedInterface.Hooker): Boolean =
+    private fun install(method: Method, callback: com.mi.onextbox.lsp.yuki.XposedInterface.Hooker): Boolean =
         runCatching { ModernHookBridge.hookMethodFast(method, callback); true }
             .onFailure { HookLog.w(TAG, "Hook unavailable: $method", it) }.getOrDefault(false)
 }

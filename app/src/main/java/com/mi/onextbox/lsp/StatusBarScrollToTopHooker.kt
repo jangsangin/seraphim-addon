@@ -7,7 +7,7 @@ import com.mi.onextbox.lsp.LspConfig.StatusBarInteractionFeature
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
 import com.mi.onextbox.lsp.compat.ModernReflect
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.util.Collections
 import java.util.WeakHashMap
 

@@ -8,7 +8,7 @@ import com.mi.onextbox.lsp.compat.ModernHookRuntime
 internal object EngineerModeHooker {
     private const val TAG = "EngineerMode"
     fun hook(loader: ClassLoader, apkPath: String, oxygen15: Boolean = false) {
-        fun install(type: String, name: String, action: (io.github.libxposed.api.XposedInterface.Chain) -> Any?) {
+        fun install(type: String, name: String, action: (com.mi.onextbox.lsp.yuki.XposedInterface.Chain) -> Any?) {
             runCatching {
                 val methods = loader.loadClass(type).declaredMethods.filter { it.name == name && !it.isBridge }
                 require(methods.isNotEmpty())

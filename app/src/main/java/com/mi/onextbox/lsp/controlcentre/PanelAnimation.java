@@ -1,7 +1,7 @@
 package com.mi.onextbox.lsp.controlcentre;
 
 import android.view.View;
-import io.github.libxposed.api.XposedInterface.HookHandle;
+import com.mi.onextbox.lsp.yuki.XposedInterface.HookHandle;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;

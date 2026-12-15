@@ -14,7 +14,9 @@ couiComposeWindowSize = "1.9.0"
 couiCapsule = "2.1.1-patch2"
 kyantShapes = "1.2.1"
 couiAndroidxWindow = "1.5.0"
-libxposed = "102.0.0"
+yukihookapi = "1.3.2"
+xposedApi = "82"
+ksp = "2.3.15"
 palette = "1.0.0"
 androidxNavigation3 = "1.1.4"
 kotlinxSerialization = "1.11.0"
@@ -50,8 +52,9 @@ coui-compose-window-size = { module = "org.jetbrains.compose.material3:material3
 coui-gaze-capsule = { module = "com.mocharealm.gaze:capsule", version.ref = "couiCapsule" }
 kyant-shapes = { module = "io.github.kyant0:shapes", version.ref = "kyantShapes" }
 coui-androidx-window = { group = "androidx.window", name = "window", version.ref = "couiAndroidxWindow" }
-libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "libxposed" }
-libxposed-service = { group = "io.github.libxposed", name = "service", version.ref = "libxposed" }
+yukihookapi-api = { group = "com.highcapable.yukihookapi", name = "api", version.ref = "yukihookapi" }
+yukihookapi-ksp-xposed = { group = "com.highcapable.yukihookapi", name = "ksp-xposed", version.ref = "yukihookapi" }
+xposed-api = { group = "de.robv.android.xposed", name = "api", version.ref = "xposedApi" }
 androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", version.ref = "palette" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "androidxNavigation3" }
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "kotlinxSerialization" }
@@ -76,3 +79,4 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "couiCompose" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

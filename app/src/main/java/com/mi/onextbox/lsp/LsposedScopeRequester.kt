@@ -458,11 +458,10 @@ object LsposedScopeRequester {
     private fun readRequiredScopes(): Set<String>? {
         val context = appContext ?: return null
         return runCatching {
-            val stream = context.classLoader.getResourceAsStream("META-INF/xposed/scope.list")
-                ?: error("Missing scope metadata")
-            val recommended = stream.bufferedReader(Charsets.UTF_8).use { reader ->
-                LspScopeRequirements.parse(reader.readText())
-            }
+            // xposedscope names the framework "android"; LSPosed stores it as "system".
+            val recommended = LspScopeRequirements.parse(context.resources.getStringArray(com.mi.onextbox.R.array.xposed_scope)
+                .filter { it != context.packageName }
+                .joinToString("\n") { if (it == "android") "system" else it })
             LspScopeRequirements.installed(recommended) { packageName ->
                 try {
                     context.packageManager.getApplicationInfo(packageName, 0)

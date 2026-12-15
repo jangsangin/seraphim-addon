@@ -11,7 +11,7 @@ import android.widget.Toast
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
 import com.mi.onextbox.lsp.compat.ModernHookRuntime
 import com.mi.onextbox.lsp.compat.ModernReflect as Reflect
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.util.function.Consumer
 
 /** C17 retains WidgetsBottomSheet, but its widget_cell layout is now an OplusWidgetCell.

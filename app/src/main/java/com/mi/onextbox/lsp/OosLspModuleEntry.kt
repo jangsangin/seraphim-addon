@@ -6,21 +6,20 @@ import com.mi.onextbox.lsp.compat.ModernHookRuntime
 import com.mi.onextbox.lsp.compat.AdaptationHookGate
 import com.mi.onextbox.lsp.compat.AdaptationRuntimePolicy
 import com.mi.onextbox.lsp.compat.HookConfigSnapshot
-import com.mi.onextbox.lsp.compat.HotReloadHookKey
 import com.mi.onextbox.lsp.compat.HotReloadLifecycle
 import com.mi.onextbox.lsp.compat.HotReloadDispatchMailbox
 import com.mi.onextbox.lsp.compat.ModernHotReloadSession
 import com.mi.onextbox.lsp.compat.MODERN_PREFERENCES_READY_KEY
-import io.github.libxposed.api.XposedModule
-import io.github.libxposed.api.XposedModuleInterface
+import com.mi.onextbox.lsp.yuki.ModulePreferences
+import com.mi.onextbox.lsp.yuki.YukiHookEngine
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.function.Consumer
 
-/** Single modern API 102 entry for all ONextBox scopes. */
-class OosLspModuleEntry : XposedModule() {
+/** Single entry for all SeraphimBox scopes, driven by the YukiHookAPI entry ([com.mi.onextbox.lsp.yuki.HookEntry]). */
+class OosLspModuleEntry {
     private val dispatchedPackages = ConcurrentHashMap.newKeySet<String>()
     private data class ReloadTarget(
         val packageName: String,
@@ -32,7 +31,6 @@ class OosLspModuleEntry : XposedModule() {
     }
     private val reloadTargets = CopyOnWriteArrayList<ReloadTarget>()
     private val installingTargets = AtomicInteger()
-    private val preparingReload = AtomicBoolean()
     private var reloadMailbox = HotReloadDispatchMailbox.create()
     private val lifecycleReceiver = Consumer<Array<Any>> { row ->
         HotReloadLifecycle.withInfrastructureHook(
@@ -47,26 +45,26 @@ class OosLspModuleEntry : XposedModule() {
         if (key == null || key == MODERN_PREFERENCES_READY_KEY) replayWhenPreferencesReady(preferences)
     }
 
-    override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
-        processName = param.processName
-        systemServer = param.isSystemServer
+    fun onModuleLoaded(processName: String, isSystemServer: Boolean) {
+        this.processName = processName
+        systemServer = isSystemServer
         HotReloadLifecycle.begin()
         ModernHotReloadSession.begin(staging = false)
         attachRuntime()
         HotReloadDispatchMailbox.bind(reloadMailbox, lifecycleReceiver)
         HookLog.i(
             TAG,
-            "Modern API $apiVersion attached: $processName " +
-                "(${frameworkName} ${frameworkVersion})",
+            "YukiHookAPI attached: $processName " +
+                "(${YukiHookEngine.frameworkName} ${YukiHookEngine.frameworkVersion}, API ${YukiHookEngine.apiVersion})",
         )
     }
 
     private fun attachRuntime(): Boolean {
-        ModernHookRuntime.attach(this)
+        ModernHookRuntime.attach(YukiHookEngine)
         com.mi.onextbox.lsp.compat.SafeModeRuntime.initialize(processName, systemServer)
         com.mi.onextbox.diagnostics.RuntimeDiagnostics.event("module", "Attached", processName)
         return runCatching {
-            val preferences = getRemotePreferences(PREFERENCES_GROUP)
+            val preferences = ModulePreferences.open(PREFERENCES_GROUP)
             ModernHookRuntime.attachRemotePreferences(PREFERENCES_GROUP, preferences)
             fun observePreferences() {
                 check(HookConfigSnapshot.attach(preferences)) { "Preference listener is unavailable" }
@@ -111,11 +109,9 @@ class OosLspModuleEntry : XposedModule() {
         }
     }
 
-    override fun onSystemServerStarting(
-        param: XposedModuleInterface.SystemServerStartingParam,
-    ) {
+    fun onSystemServerStarting(classLoader: ClassLoader) {
         HotReloadDispatchMailbox.submit(
-            reloadMailbox, ReloadTarget(PACKAGE_SYSTEM, param.classLoader, "", system = true).export(),
+            reloadMailbox, ReloadTarget(PACKAGE_SYSTEM, classLoader, "", system = true).export(),
         )
     }
 
@@ -168,8 +164,7 @@ class OosLspModuleEntry : XposedModule() {
         com.mi.onextbox.diagnostics.RuntimeDiagnostics.measure("OkGoogleHotwordCompatibilityHooker.hookSystemServer") { OkGoogleHotwordCompatibilityHooker.hookSystemServer(classLoader = loader) }
     }
 
-    override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
-        val packageName = param.packageName
+    fun onPackageReady(packageName: String, classLoader: ClassLoader, sourceDir: String) {
 
         // API 102 reports every package that becomes ready in a process. SystemUI can later load
         // the framework package "android" via a package context, but framework hooks belong only
@@ -178,7 +173,7 @@ class OosLspModuleEntry : XposedModule() {
         if (packageName == PACKAGE_ANDROID) return
 
         HotReloadDispatchMailbox.submit(reloadMailbox,
-            ReloadTarget(packageName, param.classLoader, param.applicationInfo.sourceDir.orEmpty()).export())
+            ReloadTarget(packageName, classLoader, sourceDir).export())
     }
 
     private fun deferLifecycle(row: Array<Any>) {
@@ -202,7 +197,7 @@ class OosLspModuleEntry : XposedModule() {
             observedPreferences?.let(::replayWhenPreferencesReady)
             return
         }
-        ModernHookRuntime.attach(this)
+        ModernHookRuntime.attach(YukiHookEngine)
         com.mi.onextbox.diagnostics.RuntimeDiagnostics.event("module", "Attached", processName)
         val dispatchKey = "${target.packageName}@${System.identityHashCode(target.classLoader)}"
         if (!dispatchedPackages.add(dispatchKey)) return
@@ -510,128 +505,8 @@ class OosLspModuleEntry : XposedModule() {
 
     }
 
-    override fun onHotReloading(param: XposedModuleInterface.HotReloadingParam): Boolean {
-        if (!preparingReload.compareAndSet(false, true)) return false
-        return try { prepareHotReload(param) } finally { preparingReload.set(false) }
-    }
-
-    private fun prepareHotReload(param: XposedModuleInterface.HotReloadingParam): Boolean {
-        if (com.mi.onextbox.lsp.compat.SafeModeRuntime.blocked) return false
-        val session = ModernHotReloadSession.current
-        val currentTargets = reloadTargets.toList()
-        if (!ModuleHotReloadPolicy.canReload(
-                processName, systemServer, currentTargets.map { it.packageName }.toSet(),
-                session?.healthy == true && currentTargets.isNotEmpty() && installingTargets.get() == 0 &&
-                    !HotReloadLifecycle.isRetiring && HookConfigSnapshot.isListening && HookConfigSnapshot.isAvailable,
-            )) {
-            reloadStatus("Hot reload deferred for $processName; restart this scope. " +
-                "healthy=${session?.healthy}, preferences=${HookConfigSnapshot.isListening}, " +
-                "snapshot=${HookConfigSnapshot.isAvailable}, retiring=${HotReloadLifecycle.isRetiring}, " +
-                "packages=${currentTargets.map { it.packageName }.distinct()}")
-            return false
-        }
-        var resourceState: Map<String, Any?>? = null
-        return runCatching {
-            resourceState = HotReloadLifecycle.prepare()
-            val targets = reloadTargets.toList()
-            check(ModuleHotReloadPolicy.canReload(
-                processName, systemServer, targets.map { it.packageName }.toSet(), session?.healthy == true,
-            )) { "Lifecycle changed while preparing hot reload" }
-            val mailbox = HotReloadDispatchMailbox.retire(reloadMailbox)
-            // Only platform values and the host's loader cross the module-classloader boundary.
-            param.setSavedInstanceState(arrayOf(
-                RELOAD_PROTOCOL, processName, systemServer, targets.map { it.export() }.toTypedArray(), resourceState,
-                mailbox,
-            ))
-            true
-        }.onFailure {
-            runCatching {
-                resourceState?.let { state -> HotReloadLifecycle.cancelPreparation(state) }
-                if (!HotReloadLifecycle.isRetiring) HotReloadDispatchMailbox.bind(reloadMailbox, lifecycleReceiver)
-            }.onFailure { recoveryError ->
-                session?.markFailed()
-                if (recoveryError !== it) it.addSuppressed(recoveryError)
-            }
-            if (HotReloadLifecycle.isRetiring) session?.markFailed()
-            reloadStatus("Hot reload preparation rejected; restart $processName", it)
-        }
-            .getOrDefault(false)
-    }
-
-    override fun onHotReloaded(param: XposedModuleInterface.HotReloadedParam) {
-        var session: ModernHotReloadSession.Session? = null
-        try {
-            val state = param.savedInstanceState as? Array<*> ?: error("Missing hot-reload state")
-            check(state.size == 6 && state[0] == RELOAD_PROTOCOL) { "Unsupported hot-reload state" }
-            processName = param.processName
-            systemServer = param.isSystemServer
-            check(state[1] == processName && state[2] == systemServer &&
-                ModuleHotReloadPolicy.supportsProcess(processName, systemServer)) {
-                "Process is not supported for hot reload"
-            }
-            val rows = state[3] as? Array<*> ?: error("Missing target lifecycle records")
-            val targets = rows.map(::readTarget)
-            check(ModuleHotReloadPolicy.canReload(
-                processName, systemServer, targets.map { it.packageName }.toSet(), targets.isNotEmpty(),
-            )) { "Unsupported lifecycle records" }
-            @Suppress("UNCHECKED_CAST")
-            val resources = state[4] as? Map<String, Any?> ?: error("Missing resource ownership state")
-            @Suppress("UNCHECKED_CAST")
-            val mailbox = state[5] as? Array<Any?> ?: error("Missing lifecycle handover")
-            reloadMailbox = mailbox
-            HotReloadLifecycle.begin(resources)
-            // Select the predecessor ID scheme before any infrastructure or feature callback is staged.
-            val legacyLauncher = processName == PACKAGE_LAUNCHER && resources[Oxygen15Launcher.OWNERSHIP_STATE] != true &&
-                targets.firstOrNull { it.packageName == PACKAGE_LAUNCHER }?.let {
-                    SystemAdaptationDetector.initialize(it.packageName, it.classLoader)
-                } == SystemAdaptationVersion.OxygenOs15
-            session = ModernHotReloadSession.begin(
-                staging = true, previousTargets = param.oldHookHandles.map { it.executable },
-                migratePositionalIds = legacyLauncher ||
-                    (processName == PACKAGE_SYSTEM_UI && resources[SystemUiHookActivation.OWNERSHIP_STATE] != true),
-                previousKeys = param.oldHookHandles.mapNotNull { handle ->
-                    handle.id?.let { HotReloadHookKey(handle.executable, it) }
-                },
-            )
-            check(attachRuntime() && HookConfigSnapshot.isAvailable) { "Remote preferences are not ready" }
-
-            // API 102 does not replay initial callbacks. Preserve the exact dispatch order and paths.
-            targets.forEach { target ->
-                if (target.system) dispatchSystemServer(target.classLoader) else dispatchPackage(target)
-                val dispatchKey = "${target.packageName}@${System.identityHashCode(target.classLoader)}"
-                dispatchedPackages.add(dispatchKey)
-                reloadTargets += target
-            }
-            DexTargetCache.restorePreviousGeneration()
-            HotReloadLifecycle.replaySavedState()
-            session.commit(param.oldHookHandles)
-            HotReloadLifecycle.complete()
-            HotReloadDispatchMailbox.bind(reloadMailbox, lifecycleReceiver)
-            reloadStatus("Hot reload completed for $processName")
-        } catch (error: Throwable) {
-            session?.markFailed()
-            runCatching { HotReloadLifecycle.fail() }
-            if (session?.hasCommittedHooks != true) HookConfigSnapshot.detach()
-            reloadStatus("Hot reload failed; restart $processName", error)
-            // Do not call the default callback: it would remove all previous hooks on failure.
-            throw IllegalStateException("Hot reload failed; restart $processName", error)
-        }
-    }
-
-    private fun reloadStatus(message: String, error: Throwable? = null) {
-        // Keep a concise local outcome even when the framework rate-limits hook-install logs.
-        if (error == null) {
-            Log.i(TAG, message)
-            HookLog.i(TAG, message)
-        } else {
-            Log.w(TAG, message, error)
-            HookLog.w(TAG, message, error)
-        }
-    }
-
     private companion object {
         const val TAG = "ONextBox-Entry"
-        const val RELOAD_PROTOCOL = "onextbox.reload.lifecycle.v5"
         const val PREFERENCES_GROUP = "lsp_features"
         const val PACKAGE_SYSTEM = "system"
         const val PACKAGE_ANDROID = "android"

@@ -12,7 +12,7 @@ import android.text.style.ReplacementSpan
 import android.widget.TextView
 import com.mi.onextbox.R
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
-import io.github.libxposed.api.XposedInterface
+import com.mi.onextbox.lsp.yuki.XposedInterface
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
