@@ -10,8 +10,12 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import com.mi.onextbox.lsp.SettingsAddonContract as C
 import com.mi.onextbox.lsp.compat.ModernHookRegistry
@@ -40,14 +44,43 @@ internal object SettingsAddonHost {
     internal val categoryClasses = listOf("com.coui.appcompat.preference.COUIPreferenceCategory", "androidx.preference.PreferenceCategory")
     internal val switchClasses = listOf("com.coui.appcompat.preference.COUISwitchPreference", "androidx.preference.SwitchPreferenceCompat")
     internal val choiceClasses = listOf("com.coui.appcompat.preference.COUIMenuPreference", "androidx.preference.ListPreference")
-    internal val sliderClasses = listOf("com.coui.appcompat.preference.COUISeekBarPreference", "androidx.preference.SeekBarPreference")
+    /** Stock COUI seek bar widget (the thick blue bar the app's sliders imitate); plain SeekBar only as a last resort. */
+    internal val seekBarClasses = listOf("com.coui.appcompat.seekbar.COUISeekBar", "android.widget.SeekBar")
     internal val jumpClasses = listOf("com.coui.appcompat.preference.COUIJumpPreference",
         "com.oplus.settings.widget.preference.SettingsSimpleJumpPreference", "androidx.preference.Preference")
     internal val infoClasses = listOf("com.coui.appcompat.preference.COUIPreference", "androidx.preference.Preference")
 
     private class PageState(val page: String, var signature: List<String> = emptyList(), val rows: MutableList<Pair<Bundle, Any>> = mutableListOf()) {
         var started = false
+        var scope: Bundle? = null
+        var menuShown = false
     }
+
+    private const val SCOPE_ITEM_ID = 0x0E0B
+    private const val SLIDER_BOX = "onextbox_addon_slider"
+
+    /** One slider row: heading in the title, "value+unit" and the reset icon in the summary, the bar below. */
+    private class SliderSpec(var value: Int, val min: Int, val max: Int, val default: Int, val unit: String,
+                             val format: String?, val special: Pair<Int, String>?, val enabled: Boolean,
+                             val step: Int, val divisor: Int, val trim: Boolean, val reset: Int?, val labels: Array<String>?,
+                             val commit: (Int) -> Unit) {
+        /** The special label shows the stored "system" value until the bar is moved, like the app. */
+        var moved = false
+        /** Number as the app prints it: "1.5 s" for milliseconds shown in seconds (divisor 1000). */
+        private fun number(): String = if (divisor > 1) (value / divisor.toFloat()).toString()
+            .let { if (trim) it.removeSuffix(".0") else it } else value.toString()
+        fun text() = labels?.getOrNull((value - min) / step) ?: special?.takeIf { it.first == value && !moved }?.second
+            ?: format?.let { template ->
+                // App templates take either the text ("현재 값: %1$s") or the bare number ("%1$d열", "%1$ddp").
+                runCatching { if (Regex("%(1\\$)?d").containsMatchIn(template)) String.format(template, value) else String.format(template, number() + unit) }.getOrNull()
+            } ?: (number() + unit)
+    }
+    private val sliders = WeakHashMap<Any, SliderSpec>()
+    private val sliderViews = WeakHashMap<View, Boolean>()
+    /** Card breaks marked compact (main list, before COUI), and the full height each shrunk row had. */
+    private val gapCategories = WeakHashMap<Any, Boolean>()
+    private val gapViews = WeakHashMap<View, Int>()
+    @Volatile private var menuHooks = false
 
     private val pages = WeakHashMap<Any, PageState>()
     private val main = Handler(Looper.getMainLooper())
@@ -81,10 +114,16 @@ internal object SettingsAddonHost {
                     state.started = true
                     runCatching { fitUnderAppBar(fragment) }
                         .onFailure { HookLog.w(TAG, "Could not fit add-on list under the title bar", it) }
+                    // No title bar menu came (activity without an action bar): show the scope button as a row.
+                    (call(fragment, "getListView") as? View)?.postDelayed({
+                        if (pages[fragment] === state && !state.menuShown) runCatching { addScopeRow(fragment, loader, state) }
+                    }, 700)
                 }
                 result
             })
-            HookLog.i(TAG, "Settings add-on hooks installed; host=${host(loader)}")
+            hookScopeMenu(loader, prefix)
+            hookSliderRows(loader, prefix)
+            HookLog.i(TAG, "Settings add-on hooks installed; host=${host(loader)}; scopeMenu=$menuHooks")
         }.onFailure {
             ModernHookRegistry.unhookPrefix(prefix)
             HookLog.w(TAG, "Settings add-on unavailable; the entry keeps opening the ONextBox app", it)
@@ -130,6 +169,9 @@ internal object SettingsAddonHost {
         val screen = requireNotNull(call(manager, "createPreferenceScreen", context))
         val state = pages.getOrPut(fragment) { PageState(page) }
         state.rows.clear()
+        state.scope = data?.takeIf { it.getString(C.SCOPE) != null }
+        if (state.scope != null && menuHooks) runCatching { call(fragment, "setHasOptionsMenu", true) }
+            .onFailure { HookLog.w(TAG, "Add-on scope menu unavailable", it) }
         var parent: Any = screen
         var order = 0
         if (rows.isEmpty()) create(infoClasses, loader, context)?.let { info ->
@@ -143,15 +185,17 @@ internal object SettingsAddonHost {
                 C.TYPE_CATEGORY -> create(categoryClasses, loader, context)
                 C.TYPE_SWITCH -> create(switchClasses, loader, context)
                 C.TYPE_CHOICE -> create(choiceClasses, loader, context)
-                C.TYPE_SLIDER -> createSlider(loader, context)
-                C.TYPE_PAGE, C.TYPE_LINK, C.TYPE_ACTION -> create(jumpClasses, loader, context)
+                C.TYPE_SLIDER -> create(infoClasses, loader, context)
+                C.TYPE_PAGE, C.TYPE_LINK, C.TYPE_ACTION, C.TYPE_INPUT, C.TYPE_COLOR -> create(jumpClasses, loader, context)
                 C.TYPE_INFO -> create(infoClasses, loader, context)
                 else -> null
             } ?: continue
             call(preference, "setPersistent", false)
             row.getString(C.KEY)?.let { call(preference, "setKey", "onextbox_addon_$it") }
             if (type == C.TYPE_CATEGORY) {
-                call(preference, "setTitle", row.getString(C.TITLE))
+                // A heading-less card break: a blank title collapses the category and the cards touch, so keep a gap.
+                call(preference, "setTitle", row.getString(C.TITLE).orEmpty().ifEmpty { " " })
+                if (row.getBoolean(C.COMPACT)) gapCategories[preference] = true
                 add(screen, preference, order++)
                 parent = preference
                 continue
@@ -162,6 +206,7 @@ internal object SettingsAddonHost {
         }
         state.signature = signature(rows)
         call(fragment, "setPreferenceScreen", screen)
+        if (!menuHooks || state.started && !state.menuShown) runCatching { addScopeRow(fragment, loader, state) }
         data?.getString(C.TITLE)?.let { title -> (context as? Activity)?.title = title }
         runCatching { fitUnderAppBar(fragment) }
         HookLog.i(TAG, "Add-on page $page built with ${rows.size} rows")
@@ -186,6 +231,170 @@ internal object SettingsAddonHost {
             }
         }
     }
+
+    /**
+     * Scope (restart) button in the title bar, like the refresh button on the app's feature pages. The stock
+     * fragment has no menu of its own, so the base Fragment menu callbacks are hooked and filtered to add-on pages.
+     */
+    private fun hookScopeMenu(loader: ClassLoader, prefix: String) {
+        runCatching {
+            val fragmentClass = ModernReflect.findClass("androidx.fragment.app.Fragment", loader)
+            val create = fragmentClass.declaredMethods.first { it.name == "onCreateOptionsMenu" && it.parameterCount == 2 }
+            val selected = fragmentClass.declaredMethods.first { it.name == "onOptionsItemSelected" && it.parameterCount == 1 }
+            ModernHookRegistry.installFast(prefix + "scopeMenu", create, XposedInterface.Hooker { chain ->
+                val result = chain.proceed()
+                val fragment = chain.thisObject
+                val state = fragment?.let { pages[it] }
+                val menu = chain.args.getOrNull(0) as? Menu
+                val scope = state?.scope
+                if (state != null && menu != null && scope != null && menu.findItem(SCOPE_ITEM_ID) == null) runCatching {
+                    val context = call(fragment, "getContext") as Context
+                    val item = menu.add(Menu.NONE, SCOPE_ITEM_ID, Menu.NONE, scope.getString(C.SCOPE_LABEL))
+                    scopeIcon(context)?.let(item::setIcon)
+                    item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                    state.menuShown = true
+                    HookLog.i(TAG, "Add-on scope button shown for ${state.page}")
+                }.onFailure { HookLog.w(TAG, "Could not add the add-on scope button", it) }
+                result
+            })
+            ModernHookRegistry.installFast(prefix + "scopeSelected", selected, XposedInterface.Hooker { chain ->
+                val fragment = chain.thisObject
+                val state = fragment?.let { pages[it] }
+                val item = chain.args.getOrNull(0) as? MenuItem
+                if (state?.scope != null && item?.itemId == SCOPE_ITEM_ID) {
+                    confirmScope(fragment, loader, state)
+                    true
+                } else chain.proceed()
+            })
+            menuHooks = true
+        }.onFailure { HookLog.w(TAG, "Add-on scope menu hooks unavailable; the scope button becomes a row", it) }
+    }
+
+    private fun confirmScope(fragment: Any, loader: ClassLoader, state: PageState) {
+        val scope = state.scope ?: return
+        val context = call(fragment, "getContext") as? Context ?: return
+        // Same dialog as the app: message with the scope apps, a "기기 전체 재부팅" box, 취소 / 다시 시작.
+        val reboot = scope.getString(C.SCOPE_REBOOT_LABEL)?.let { label -> stockCheck(context, loader, label) }
+        val frame = reboot?.first
+        StockDialog(context, loader).title(scope.getString(C.SCOPE_TITLE)).message(scope.getString(C.SCOPE_MESSAGE)).view(frame)
+            .negative(context.getString(android.R.string.cancel), null)
+            .positive(scope.getString(C.SCOPE_LABEL).orEmpty()) {
+                val key = if (reboot?.second?.invoke() == true) scope.getString(C.SCOPE_REBOOT) else scope.getString(C.SCOPE)
+                key?.let { action(fragment, loader, context, it) }
+            }
+            .show()
+    }
+
+    /** Settings' COUIEditText (the stock rounded input), else a plain EditText. */
+    private fun stockEditText(context: Context, loader: ClassLoader): android.widget.EditText =
+        ModernReflect.findClassIfExists("com.coui.appcompat.edittext.COUIEditText", loader)
+            ?.let { runCatching { it.getConstructor(Context::class.java).newInstance(context) as android.widget.EditText }.getOrNull() }
+            ?: android.widget.EditText(context)
+
+    /**
+     * A stock COUI check box with its label, padded like the app's "기기 전체 재부팅" row. Returns the view and a
+     * reader for its state.
+     */
+    private fun stockCheck(context: Context, loader: ClassLoader, label: String): Pair<View, () -> Boolean> {
+        val density = context.resources.displayMetrics.density
+        val box = ModernReflect.findClassIfExists("com.coui.appcompat.checkbox.COUICheckBox", loader)
+            ?.let { runCatching { it.getConstructor(Context::class.java).newInstance(context) as View }.getOrNull() }
+        val row = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), (8 * density).toInt())
+        }
+        if (box == null) {
+            val plain = android.widget.CheckBox(context).apply { text = label }
+            row.addView(plain)
+            return row to { plain.isChecked }
+        }
+        val text = android.widget.TextView(context).apply {
+            this.text = label
+            setPadding((12 * density).toInt(), 0, 0, 0)
+            val colors = context.obtainStyledAttributes(intArrayOf(android.R.attr.textColorSecondary))
+            try { colors.getColorStateList(0)?.let(::setTextColor) } finally { colors.recycle() }
+        }
+        row.addView(box)
+        row.addView(text)
+        fun checked(): Boolean = (box as? android.widget.CompoundButton)?.isChecked
+            ?: runCatching { box.javaClass.getMethod("getState").invoke(box) as Int != 0 }.getOrDefault(false)
+        fun toggle() {
+            if (box is android.widget.CompoundButton) box.toggle()
+            else runCatching { box.javaClass.getMethod("setState", Int::class.javaPrimitiveType).invoke(box, if (checked()) 0 else 2) }
+        }
+        row.setOnClickListener { toggle() }
+        if (box !is android.widget.CompoundButton) box.setOnClickListener { toggle() }
+        return row to ::checked
+    }
+
+    /**
+     * Dialogs in the Settings process use the stock COUI dialog (the app's look: rounded glass panel at the bottom,
+     * pill buttons). Settings' own COUIAlertDialogBuilder is built by reflection; the plain Android dialog is only a
+     * fallback, since in Settings' theme it showed as a bare white box without buttons.
+     */
+    private class StockDialog(private val context: Context, loader: ClassLoader) {
+        private val builder: Any
+        private val stock: Boolean
+        init {
+            val type = listOf("com.coui.appcompat.dialog.COUIAlertDialogBuilder", "androidx.appcompat.app.AlertDialog\$Builder")
+                .firstNotNullOfOrNull { ModernReflect.findClassIfExists(it, loader) }
+            val style = listOf("COUIAlertDialog_Bottom", "COUIAlertDialog_BottomAssignment", "COUIAlertDialog_Center")
+                .map { context.resources.getIdentifier(it, "style", context.packageName) }.firstOrNull { it != 0 }
+            val created = type?.let { t ->
+                runCatching { if (style != null) t.getConstructor(Context::class.java, Int::class.javaPrimitiveType).newInstance(context, style) else null }
+                    .getOrNull() ?: runCatching { t.getConstructor(Context::class.java).newInstance(context) }.getOrNull()
+            }
+            stock = created != null
+            builder = created ?: AlertDialog.Builder(context)
+            HookLog.i(TAG, "Add-on dialog: ${builder.javaClass.name} style=$style")
+        }
+        private fun invoke(name: String, vararg args: Any?): StockDialog {
+            val method = builder.javaClass.methods.firstOrNull { m -> m.name == name && m.parameterTypes.size == args.size &&
+                m.parameterTypes.zip(args).all { (p, a) -> a == null || p.isInstance(a) || (p == CharSequence::class.java && a is String) } }
+            runCatching { method?.invoke(builder, *args) }.onFailure { HookLog.w(TAG, "Dialog $name failed", it) }
+            return this
+        }
+        fun title(text: String?) = invoke("setTitle", text as CharSequence?)
+        fun message(text: String?) = invoke("setMessage", text as CharSequence?)
+        fun view(view: View?) = if (view == null) this else invoke("setView", view)
+        fun positive(label: String, run: () -> Unit) =
+            invoke("setPositiveButton", label as CharSequence, DialogInterface.OnClickListener { _, _ -> run() })
+        fun negative(label: String, run: (() -> Unit)?) =
+            invoke("setNegativeButton", label as CharSequence, DialogInterface.OnClickListener { _, _ -> run?.invoke() })
+        fun singleChoice(labels: Array<String>, checked: Int, pick: (DialogInterface, Int) -> Unit) =
+            invoke("setSingleChoiceItems", labels.map { it as CharSequence }.toTypedArray(), checked,
+                DialogInterface.OnClickListener { dialog, which -> pick(dialog, which) })
+        fun show() { invoke("show") }
+    }
+
+    /** Fallback when the title bar takes no menu: the same button as the first row of the page. */
+    private fun addScopeRow(fragment: Any, loader: ClassLoader, state: PageState) {
+        val scope = state.scope ?: return
+        val context = call(fragment, "getContext") as? Context ?: return
+        val screen = call(fragment, "getPreferenceScreen") ?: return
+        if (call(screen, "findPreference", "onextbox_addon_scope") != null) return
+        val row = create(jumpClasses, loader, context) ?: return
+        call(row, "setPersistent", false)
+        call(row, "setKey", "onextbox_addon_scope")
+        call(row, "setTitle", scope.getString(C.SCOPE_LABEL))
+        scopeIcon(context)?.let { runCatching { call(row, "setIcon", it) } }
+        onClick(row, loader) { confirmScope(fragment, loader, state) }
+        add(screen, row, -1)
+        HookLog.i(TAG, "Add-on scope button shown as a row for ${state.page}")
+    }
+
+    /** Refresh icon from the ONextBox APK, tinted like the title bar text. */
+    private fun scopeIcon(context: Context): android.graphics.drawable.Drawable? = moduleIcon(context,
+        com.mi.onextbox.R.drawable.ic_settings_addon_scope, android.R.attr.textColorPrimary)
+
+    private fun moduleIcon(context: Context, id: Int, tint: Int): android.graphics.drawable.Drawable? = runCatching {
+        val module = context.createPackageContext(C.AUTHORITY.removeSuffix(".settingsaddon"), 0)
+        val icon = requireNotNull(module.getDrawable(id)).mutate()
+        val colors = context.obtainStyledAttributes(intArrayOf(tint))
+        try { colors.getColorStateList(0)?.let(icon::setTintList) } finally { colors.recycle() }
+        icon
+    }.onFailure { HookLog.w(TAG, "Add-on icon unavailable", it) }.getOrNull()
 
     /**
      * The SubSettings title bar floats over the list. A plain host fragment does not inset its list like the
@@ -226,6 +435,10 @@ internal object SettingsAddonHost {
         val title = row.getString(C.TITLE)
         title?.takeIf { it.isNotEmpty() }?.let { call(preference, "setTitle", it) }
         row.getString(C.SUMMARY)?.takeIf { it.isNotEmpty() }?.let { call(preference, "setSummary", it) }
+        // Page rows (app icons in the 기능 list) and app-picker switches carry the app's icon.
+        row.getStringArray(C.ICONS)?.let { packages -> pageIcon(context, packages)?.let {
+            runCatching { call(preference, "setIcon", it) }.onFailure { e -> HookLog.w(TAG, "Row icon not set", e) }
+        } }
         when (row.getString(C.TYPE)) {
             C.TYPE_SWITCH -> {
                 call(preference, "setChecked", row.getBoolean(C.VALUE))
@@ -247,21 +460,41 @@ internal object SettingsAddonHost {
                 }
             }
             C.TYPE_SLIDER -> {
-                val min = row.getInt(C.MIN)
-                // Without setMin the bar runs from 0, so shift the range and add min back on change.
-                val offset = if (hasIntSetter(preference.javaClass, "setMin")) { call(preference, "setMin", min); 0 } else min
-                call(preference, "setMax", row.getInt(C.MAX) - offset)
-                val setter = if (hasIntSetter(preference.javaClass, "setValue")) "setValue" else "setProgress"
-                call(preference, setter, row.getInt(C.VALUE) - offset)
-                runCatching { call(preference, "setShowSeekBarValue", true) }
-                runCatching { call(preference, "setUpdatesContinuously", false) }
-                onChange(preference, loader) { value ->
-                    change(fragment, loader, context, row.getString(C.KEY)!!, (value as? Int)?.plus(offset) ?: value)
+                val key = row.getString(C.KEY)!!
+                val value = row.getInt(C.VALUE)
+                val special = row.getString(C.SPECIAL_LABEL)?.let { row.getInt(C.SPECIAL_VALUE) to it }
+                sliders[preference] = SliderSpec(value, row.getInt(C.MIN), row.getInt(C.MAX), row.getInt(C.DEFAULT, value),
+                    row.getString(C.UNIT).orEmpty(), row.getString(C.FORMAT), special, row.getBoolean(C.ENABLED, true),
+                    row.getInt(C.STEP, 1).coerceAtLeast(1), row.getInt(C.DIVISOR, 1), row.getBoolean(C.TRIM),
+                    if (row.containsKey(C.RESET)) row.getInt(C.RESET) else null, row.getStringArray(C.VALUE_LABELS)) {
+                    change(fragment, loader, context, key, it)
                 }
+                call(preference, "setSummary", sliders[preference]!!.text())
+                call(preference, "setSelectable", false)
             }
             C.TYPE_PAGE -> {
                 val target = row.getString(C.TARGET) ?: return
                 intent(loader, target, title.orEmpty())?.let { call(preference, "setIntent", it) }
+            }
+            C.TYPE_INPUT -> onClick(preference, loader) {
+                val field = stockEditText(context, loader).apply {
+                    setText(row.getString(C.VALUE).orEmpty())
+                    hint = row.getString(C.HINT)
+                    setSingleLine()
+                    setSelection(text.length)
+                }
+                val pad = (24 * context.resources.displayMetrics.density).toInt()
+                val frame = android.widget.FrameLayout(context).apply { setPadding(pad, pad / 2, pad, 0); addView(field) }
+                StockDialog(context, loader).title(title).view(frame)
+                    .negative(context.getString(android.R.string.cancel), null)
+                    .positive(context.getString(android.R.string.ok)) {
+                        change(fragment, loader, context, row.getString(C.KEY)!!, field.text.toString())
+                    }
+                    .show()
+            }
+            C.TYPE_COLOR -> {
+                colorSwatch(context, row.getString(C.VALUE))?.let { runCatching { call(preference, "setIcon", it) } }
+                onClick(preference, loader) { pickColor(fragment, loader, context, row, title) }
             }
             C.TYPE_LINK -> {
                 @Suppress("DEPRECATION")
@@ -270,14 +503,52 @@ internal object SettingsAddonHost {
             C.TYPE_ACTION -> onClick(preference, loader) {
                 val run = { action(fragment, loader, context, row.getString(C.KEY)!!) }
                 val confirm = row.getString(C.CONFIRM)
-                if (confirm == null) run() else AlertDialog.Builder(context)
-                    .setTitle(title).setMessage(confirm)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int -> run() }
+                if (confirm == null) run() else StockDialog(context, loader).title(title).message(confirm)
+                    .negative(context.getString(android.R.string.cancel), null)
+                    .positive(context.getString(android.R.string.ok)) { run() }
                     .show()
             }
             C.TYPE_INFO -> call(preference, "setSelectable", false)
         }
+    }
+
+    /** Round swatch of a #AARRGGBB colour, sized like a row icon; null when the row uses the default colour. */
+    private fun colorSwatch(context: Context, value: String?): android.graphics.drawable.Drawable? {
+        val color = value?.takeIf { it.isNotEmpty() }?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() } ?: return null
+        val size = (24 * context.resources.displayMetrics.density).toInt()
+        return android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(color)
+            setStroke((context.resources.displayMetrics.density).toInt().coerceAtLeast(1), 0x33000000)
+            setSize(size, size)
+        }
+    }
+
+    /** The app's colour choices as a stock list dialog; "직접 입력" asks for a hex value. */
+    private fun pickColor(fragment: Any, loader: ClassLoader, context: Context, row: Bundle, title: String?) {
+        val labels = row.getStringArray(C.LABELS) ?: return
+        val values = row.getStringArray(C.VALUES) ?: return
+        val key = row.getString(C.KEY) ?: return
+        StockDialog(context, loader).title(title)
+            .singleChoice(labels, values.indexOf(row.getString(C.VALUE).orEmpty())) { dialog, which ->
+                dialog.dismiss()
+                val value = values[which]
+                if (value != C.COLOR_CUSTOM) { change(fragment, loader, context, key, value); return@singleChoice }
+                val field = stockEditText(context, loader).apply {
+                    setText(row.getString(C.VALUE).orEmpty().ifEmpty { "#FF" })
+                    hint = "#AARRGGBB"
+                    setSingleLine()
+                    setSelection(text.length)
+                }
+                val pad = (24 * context.resources.displayMetrics.density).toInt()
+                val frame = android.widget.FrameLayout(context).apply { setPadding(pad, pad / 2, pad, 0); addView(field) }
+                StockDialog(context, loader).title(labels[which]).view(frame)
+                    .negative(context.getString(android.R.string.cancel), null)
+                    .positive(context.getString(android.R.string.ok)) { change(fragment, loader, context, key, field.text.toString().trim()) }
+                    .show()
+            }
+            .negative(context.getString(android.R.string.cancel), null)
+            .show()
     }
 
     /** COUIMenuPreference shows the chosen label as its "assignment"; plain ListPreference uses the summary. */
@@ -343,43 +614,186 @@ internal object SettingsAddonHost {
         call(preference, "setOnPreferenceClickListener", listener)
     }
 
-    @Volatile private var sliderClass: Class<*>? = null
+    /**
+     * Slider rows look like the app's FeatureSliderRow: heading, value with a reset icon, then the stock COUI bar.
+     * A plain COUIPreference row is used and the bar is added under its summary when the row is bound. Rows are
+     * recycled, so a bound row that is not a slider gets its original summary back.
+     */
+    private fun hookSliderRows(loader: ClassLoader, prefix: String) {
+        runCatching {
+            val preference = ModernReflect.findClass("androidx.preference.Preference", loader)
+            val bind = preference.declaredMethods.first { it.name == "onBindViewHolder" && it.parameterCount == 1 }
+            ModernHookRegistry.installFast(prefix + "sliderBind", bind, XposedInterface.Hooker { chain ->
+                val result = chain.proceed()
+                val holder = chain.args.getOrNull(0)
+                val item = holder?.let { runCatching { it.javaClass.getField("itemView").get(it) as? View }.getOrNull() }
+                if (item != null) runCatching { fitGap(item, chain.thisObject?.let { gapCategories[it] } == true) }
+                if (item != null) {
+                    val spec = chain.thisObject?.let { sliders[it] }
+                    if (spec != null) runCatching { showSlider(item, spec, loader) }
+                        .onFailure { HookLog.w(TAG, "Could not draw add-on slider", it) }
+                    else if (sliderViews.containsKey(item)) runCatching { clearSlider(item) }
+                }
+                result
+            })
+        }.onFailure { HookLog.w(TAG, "Add-on slider rows unavailable", it) }
+    }
+
+    /**
+     * A blank-titled category row keeps a whole heading's height. On the main list (노티패널 → COUI) that gap read
+     * as too wide, so a compact break is halved once its height is known; a recycled row gets its height back.
+     */
+    private fun fitGap(item: View, gap: Boolean) {
+        val lp = item.layoutParams ?: return
+        if (!gap) {
+            if (gapViews.remove(item) != null) { lp.height = ViewGroup.LayoutParams.WRAP_CONTENT; item.layoutParams = lp }
+            return
+        }
+        val full = gapViews[item]
+        if (full != null) { lp.height = full / 2; item.layoutParams = lp; return }
+        item.post {
+            val height = item.height
+            if (height <= 0 || gapViews.containsKey(item)) return@post
+            gapViews[item] = height
+            lp.height = height / 2
+            item.layoutParams = lp
+        }
+    }
+
+    private fun showSlider(item: View, spec: SliderSpec, loader: ClassLoader) {
+        val context = item.context
+        val box = item.findViewWithTag<LinearLayout>(SLIDER_BOX) ?: wrapSummary(item, loader) ?: return
+        val summary = box.getChildAt(0) as TextView
+        val bar = box.getChildAt(1)
+        summary.visibility = View.VISIBLE
+        summary.text = spec.text()
+        val dp = context.resources.displayMetrics.density
+        resetIcon(context)?.let { icon ->
+            val size = (20 * dp).toInt()
+            icon.setBounds(0, 0, size, size)
+            summary.setCompoundDrawablesRelative(null, null, icon, null)
+            summary.compoundDrawablePadding = (6 * dp).toInt()
+        }
+        summary.setOnClickListener {
+            spec.value = spec.default
+            spec.moved = false
+            setProgress(bar, spec)
+            summary.text = spec.text()
+            spec.commit(spec.reset ?: spec.value)
+        }
+        // The bar runs over step indices from 0 (a recycled bar may carry another row's min).
+        if (hasIntSetter(bar.javaClass, "setMin")) call(bar, "setMin", 0)
+        call(bar, "setMax", (spec.max - spec.min) / spec.step)
+        setProgress(bar, spec)
+        bar.isEnabled = spec.enabled
+        summary.isEnabled = spec.enabled
+        val setter = bar.javaClass.methods.first { it.name == "setOnSeekBarChangeListener" && it.parameterCount == 1 }
+        val listener = Proxy.newProxyInstance(setter.parameterTypes[0].classLoader, arrayOf(setter.parameterTypes[0])) { proxy, method, args ->
+            when (method.name) {
+                "onProgressChanged" -> {
+                    if (args?.getOrNull(2) == true) {
+                        spec.value = (spec.min + (args[1] as Int) * spec.step).coerceIn(spec.min, spec.max)
+                        spec.moved = true
+                        summary.text = spec.text()
+                    }
+                    null
+                }
+                "onStopTrackingTouch" -> { spec.commit(spec.value); null }
+                "equals" -> proxy === args?.getOrNull(0)
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "OnextboxAddonSlider"
+                else -> null
+            }
+        }
+        setter.invoke(bar, listener)
+        sliderViews[item] = true
+    }
+
+    private fun setProgress(bar: View, spec: SliderSpec) {
+        call(bar, "setProgress", (spec.value - spec.min) / spec.step)
+    }
+
+    /** Puts the row's summary and a new seek bar in one vertical box in the summary's place. */
+    private fun wrapSummary(item: View, loader: ClassLoader): LinearLayout? {
+        val summary = item.findViewById<TextView>(android.R.id.summary) ?: return null
+        val parent = summary.parent as? ViewGroup ?: return null
+        val context = item.context
+        val bar = createSeekBar(loader, context) ?: return null
+        val index = parent.indexOfChild(summary)
+        val params = summary.layoutParams.also { it.width = ViewGroup.LayoutParams.MATCH_PARENT }
+        parent.removeViewAt(index)
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = SLIDER_BOX
+            addView(summary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (12 * context.resources.displayMetrics.density).toInt()
+            })
+        }
+        parent.addView(box, index, params)
+        return box
+    }
+
+    /** A recycled slider row shown for another preference: put its summary back where it was. */
+    private fun clearSlider(item: View) {
+        val box = item.findViewWithTag<LinearLayout>(SLIDER_BOX) ?: return
+        val parent = box.parent as? ViewGroup ?: return
+        val summary = box.getChildAt(0) as TextView
+        val index = parent.indexOfChild(box)
+        val params = box.layoutParams
+        box.removeView(summary)
+        parent.removeViewAt(index)
+        summary.setCompoundDrawablesRelative(null, null, null, null)
+        summary.setOnClickListener(null)
+        summary.isClickable = false
+        parent.addView(summary, index, params)
+        sliderViews.remove(item)
+    }
+
+    @Volatile private var seekBarClass: Class<*>? = null
+
+    private fun createSeekBar(loader: ClassLoader, context: Context): View? {
+        seekBarClass?.let { type -> return runCatching { ModernReflect.newInstance(type, context) as View }.getOrNull() }
+        for (name in seekBarClasses) {
+            val type = ModernReflect.findClassIfExists(name, loader) ?: continue
+            val ok = hasIntSetter(type, "setMax") && hasIntSetter(type, "setProgress") &&
+                type.methods.any { it.name == "setOnSeekBarChangeListener" && it.parameterCount == 1 }
+            if (!ok) { HookLog.w(TAG, "Seek bar $name lacks setMax/setProgress/listener"); continue }
+            val created = runCatching { ModernReflect.newInstance(type, context) as View }
+                .onFailure { HookLog.w(TAG, "Seek bar $name could not be created", it) }.getOrNull() ?: continue
+            seekBarClass = type
+            HookLog.i(TAG, "Seek bar widget: $name")
+            return created
+        }
+        return null
+    }
 
     private fun hasIntSetter(type: Class<*>, name: String) =
         type.methods.any { it.name == name && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }
 
     /**
-     * Stock COUI seek bar row (the thick blue bar inside the card). The class name differs between COUI
-     * versions, so known names come first, then any COUI *SeekBarPreference found in Settings' own APK.
-     * Every candidate and why it was skipped goes to the LSPosed log.
+     * The app icon a 기능 entry shows in the app (first installed package), or the ONextBox icon for entries the app
+     * draws a glyph for. Drawn at a fixed size so stock rows don't stretch full-size adaptive icons.
      */
-    private fun createSlider(loader: ClassLoader, context: Context): Any? {
-        sliderClass?.let { type -> return runCatching { ModernReflect.newInstance(type, context) }.getOrNull() }
-        val discovered = runCatching {
-            @Suppress("DEPRECATION")
-            dalvik.system.DexFile(context.applicationInfo.sourceDir).entries().toList()
-                .filter { it.endsWith("SeekBarPreference") && !it.contains("Vertical") }
-        }.onFailure { HookLog.w(TAG, "Could not list Settings seek bar classes", it) }.getOrDefault(emptyList())
-        HookLog.i(TAG, "Settings seek bar preference classes: $discovered")
-        val ordered = (sliderClasses.dropLast(1) + discovered.filter { it.startsWith("com.coui") || it.startsWith("com.oplus") } +
-            sliderClasses.last()).distinct()
-        for (name in ordered) {
-            val type = ModernReflect.findClassIfExists(name, loader) ?: continue
-            val missing = listOf("setMax").filterNot { hasIntSetter(type, it) } +
-                (if (hasIntSetter(type, "setValue") || hasIntSetter(type, "setProgress")) emptyList() else listOf("setValue/setProgress"))
-            if (missing.isNotEmpty()) {
-                val setters = type.methods.map { it.name }.filter { it.startsWith("set") }.distinct().sorted()
-                HookLog.w(TAG, "Seek bar $name lacks $missing; setters=$setters")
-                continue
-            }
-            val created = runCatching { ModernReflect.newInstance(type, context) }
-                .onFailure { HookLog.w(TAG, "Seek bar $name could not be created", it) }.getOrNull() ?: continue
-            sliderClass = type
-            HookLog.i(TAG, "Seek bar preference: $name")
-            return created
-        }
-        return null
+    private fun pageIcon(context: Context, packages: Array<String>): android.graphics.drawable.Drawable? {
+        val pm = context.packageManager
+        val icon = packages.firstNotNullOfOrNull { name ->
+            runCatching {
+                if (name == C.MODULE_ICON) pm.getApplicationIcon(C.AUTHORITY.removeSuffix(".settingsaddon"))
+                else pm.getApplicationIcon(name)
+            }.getOrNull()
+        } ?: if (packages.any { it != C.MODULE_ICON }) pm.defaultActivityIcon else return null
+        // Not installed: the app shows the system's default app icon for these entries, so do the same.
+        val size = (36 * context.resources.displayMetrics.density).toInt()
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, size, size)
+        icon.draw(android.graphics.Canvas(bitmap))
+        return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
     }
+
+    /** Reset icon from the ONextBox APK, tinted like secondary text (the app's history icon). */
+    private fun resetIcon(context: Context): android.graphics.drawable.Drawable? = moduleIcon(context,
+        com.mi.onextbox.R.drawable.ic_settings_addon_reset, android.R.attr.textColorSecondary)
 
     private fun create(candidates: List<String>, loader: ClassLoader, context: Context, needs: List<String> = emptyList()): Any? {
         for (name in candidates) {

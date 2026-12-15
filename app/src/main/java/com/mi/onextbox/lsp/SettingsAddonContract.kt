@@ -32,6 +32,7 @@ internal object SettingsAddonContract {
     // Bundle keys
     const val ROWS = "rows"
     const val TITLE = "title"
+    const val COMPACT = "compact"
     const val TYPE = "type"
     const val KEY = "key"
     const val SUMMARY = "summary"
@@ -43,12 +44,35 @@ internal object SettingsAddonContract {
     const val ENABLED = "enabled"
     const val INTENT = "intent"
     const val TARGET = "target"
+    /** Page rows: packages whose app icon the row shows (first installed wins); MODULE_ICON = the ONextBox icon. */
+    const val ICONS = "icons"
+    const val MODULE_ICON = "onextbox:module"
     const val CONFIRM = "confirm"
     const val CONFIRM_OK = "confirm_ok"
     const val CONFIRM_CANCEL = "confirm_cancel"
     const val OK = "ok"
     const val MESSAGE = "message"
     const val REFRESH = "refresh"
+    /** Slider extras: unit shown after the value, and the value the reset icon restores. */
+    const val UNIT = "unit"
+    const val DEFAULT = "default"
+    /** Optional: "%1$s" template around value+unit, and one value shown as a fixed label (e.g. -1 = 시스템 기본값). */
+    const val FORMAT = "format"
+    const val SPECIAL_VALUE = "special_value"
+    const val SPECIAL_LABEL = "special_label"
+    /** Optional: value step (e.g. 500 ms) and display divisor (1000 shows ms as seconds). */
+    const val STEP = "step"
+    const val DIVISOR = "divisor"
+    /** Optional: drop ".0" from divided numbers ("2" not "2.0"), and the value the reset icon stores (e.g. -1). */
+    const val TRIM = "trim"
+    const val RESET = "reset"
+    /** Optional: the app's own text for every bar position, for values it formats in its own way. */
+    const val VALUE_LABELS = "value_labels"
+    /** Page scope (restart) button: action key, dialog title, button label, dialog message. */
+    const val SCOPE = "scope"
+    const val SCOPE_TITLE = "scope_title"
+    const val SCOPE_LABEL = "scope_label"
+    const val SCOPE_MESSAGE = "scope_message"
 
     const val TYPE_CATEGORY = "category"
     const val TYPE_SWITCH = "switch"
@@ -58,5 +82,14 @@ internal object SettingsAddonContract {
     const val TYPE_LINK = "link"
     const val TYPE_ACTION = "action"
     const val TYPE_INFO = "info"
-    val types = setOf(TYPE_CATEGORY, TYPE_SWITCH, TYPE_CHOICE, TYPE_SLIDER, TYPE_PAGE, TYPE_LINK, TYPE_ACTION, TYPE_INFO)
+    /** A text row: tapping opens a stock dialog with a text field (VALUE = current text, HINT = placeholder). */
+    const val TYPE_INPUT = "input"
+    /** A colour row: swatch icon; tapping lists LABELS/VALUES (#AARRGGBB, "" = default, COLOR_CUSTOM = type a hex). */
+    const val TYPE_COLOR = "color"
+    const val HINT = "hint"
+    /** Label of the "reboot the whole device" box in the scope dialog; ticking it runs SCOPE_REBOOT instead. */
+    const val SCOPE_REBOOT_LABEL = "scope_reboot_label"
+    const val SCOPE_REBOOT = "scope_reboot"
+    const val COLOR_CUSTOM = "custom"
+    val types = setOf(TYPE_CATEGORY, TYPE_SWITCH, TYPE_CHOICE, TYPE_SLIDER, TYPE_PAGE, TYPE_LINK, TYPE_ACTION, TYPE_INFO, TYPE_INPUT, TYPE_COLOR)
 }

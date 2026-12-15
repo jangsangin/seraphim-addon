@@ -24,7 +24,7 @@ class SettingsAddonContractTest {
     @Test fun hostDrawsStockPreferencesAndKeepsLsposedLogs() {
         val host = source("lsp/SettingsAddonHost")
         listOf("COUISwitchPreference", "COUIMenuPreference", "COUIPreferenceCategory", "COUIJumpPreference",
-            "COUISeekBarPreference", "com.android.settings.SubSettings", ":settings:show_fragment_args").forEach {
+            "com.coui.appcompat.seekbar.COUISeekBar", "com.android.settings.SubSettings", ":settings:show_fragment_args").forEach {
             assertTrue(it, host.contains(it))
         }
         assertTrue(host.contains("HookLog.i(TAG, \"Settings add-on hooks installed"))
@@ -64,12 +64,41 @@ class SettingsAddonContractTest {
         val keys = Regex("R\\.string\\.((?:settings_addon|setting_settings_home_entry_addon)[a-z_]*)")
             .findAll(source("lsp/SettingsAddonPages") + source("ui/settings/SettingsHomeEntrySettingsGroup"))
             .map { it.groupValues[1] }.toSet()
-        assertTrue(keys.size >= 10)
+        assertTrue(keys.size >= 6)
         listOf("values", "values-ko").forEach { locale ->
             val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(mainFile("res/$locale/strings.xml")).getElementsByTagName("string")
             val names = (0 until nodes.length).map { nodes.item(it).attributes.getNamedItem("name").nodeValue }
             keys.forEach { key -> assertEquals("$locale: $key", 1, names.count { it == key }) }
         }
+    }
+
+    @Test fun mainFollowsTheAppNavigationAndPagesShowEveryOptionWithAScopeButton() {
+        val pages = source("lsp/SettingsAddonPages")
+        // Same 기능 entries, hub pages and words as the app (one shared list, not a copy).
+        assertTrue(pages.contains("featureNavMain(version)"))
+        assertTrue(pages.contains("featureNavChildren(mode, version)"))
+        val features = source("ui/screens/FeaturesScreen")
+        assertTrue(features.contains("val entries = remember(version) { featureMainEntries(version) }"))
+        assertTrue(features.contains("FeaturePageMode.Desktop -> desktopCategoryLinks(oxygen15).nav()"))
+        assertTrue(source("ui/screens/FeatureCategoriesPage").contains("FeatureCategoryLinks(entries = systemUiCategoryLinks(oxygen15), onOpen = onOpen)"))
+        assertTrue(source("lsp/SettingsAddonHost").contains("pageIcon(context, packages)"))
+        assertTrue(pages.contains("enabledFeatureEntries(version).filter { it.page == mode"))
+        assertTrue(pages.contains("featureRestartPackages(mode, version)"))
+        assertTrue(pages.contains("putString(C.SCOPE, ACTION_SCOPE + mode.name)"))
+        val host = source("lsp/SettingsAddonHost")
+        assertTrue(host.contains("\"onCreateOptionsMenu\""))
+        assertTrue(host.contains("HookLog.i(TAG, \"Add-on scope button shown"))
+        assertTrue(mainFile("res/drawable/ic_settings_addon_scope.xml").isFile)
+    }
+
+    @Test fun slidersMatchTheAppSliderRow() {
+        val pages = source("lsp/SettingsAddonPages")
+        assertTrue(pages.contains("s(spec.title) + (spec.sub?.let { \" · \" + s(it) } ?: \"\")"))
+        assertTrue(pages.contains("spec.unit, defaultOf(spec.key))"))
+        val host = source("lsp/SettingsAddonHost")
+        assertTrue(host.contains("\"onBindViewHolder\""))
+        assertTrue(host.contains("HookLog.i(TAG, \"Seek bar widget: \$name\")"))
+        assertTrue(mainFile("res/drawable/ic_settings_addon_reset.xml").isFile)
     }
 }

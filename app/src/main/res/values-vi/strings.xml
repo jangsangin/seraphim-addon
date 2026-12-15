@@ -2596,22 +2596,15 @@
     <string name="settings_oneplus_direct_account_summary">Ngăn OnePlus Membership (Red Cable Club) thay thế thẻ tài khoản và chuyển hướng khi nhấn vào thẻ.</string>
     <!-- Settings add-on -->
     <string name="setting_settings_home_entry_addon">Mở trong Cài đặt (tiện ích)</string>
-    <string name="setting_settings_home_entry_addon_summary">Mục trong Cài đặt hệ thống mở các trang SeraphimBox ngay trong ứng dụng Cài đặt với công tắc gốc. Hiện có Trung tâm điều khiển, CorePatch, huy hiệu biểu tượng và NotiPanel</string>
+    <string name="setting_settings_home_entry_addon_summary">Mục trong Cài đặt hệ thống hiện mọi trang tính năng của SeraphimBox, nhóm theo ứng dụng đích; mở một trang để xem mọi tùy chọn</string>
     <string name="settings_addon_features">Tính năng</string>
     <string name="settings_addon_module">Mô-đun</string>
     <string name="settings_addon_open_app">Mở ứng dụng SeraphimBox</string>
+    <string name="settings_addon_color_custom">Tùy chỉnh</string>
+    <string name="settings_addon_filter">Bộ lọc</string>
     <string name="settings_addon_open_app_summary">Các tính năng và cài đặt mô-đun khác</string>
-    <string name="settings_addon_apply">Áp dụng</string>
-    <string name="settings_addon_restart_systemui">Khởi động lại SystemUI</string>
-    <string name="settings_addon_restart_systemui_summary">Cần sau khi bật hoặc tắt lưới Trung tâm điều khiển</string>
-    <string name="settings_addon_restart_launcher">Khởi động lại trình khởi chạy</string>
-    <string name="settings_addon_restart_launcher_summary">Khởi động lại trình khởi chạy hệ thống và trình quản lý thông báo để áp dụng thay đổi huy hiệu</string>
     <string name="settings_addon_noti_panel_open_app">Đã lưu. Hãy mở ứng dụng SeraphimBox một lần để khởi động NotiPanel</string>
-    <string name="settings_addon_enabled_notice">Có thể tắt tại đây; tính năng có trang cài đặt riêng sẽ mở ứng dụng SeraphimBox. Khởi động lại ứng dụng liên quan hoặc thiết bị để áp dụng</string>
-    <string name="settings_addon_enabled_count">%1$d on</string>
-    <string name="settings_addon_sub_pages">More pages</string>
-    <string name="settings_addon_more_features">Other features on this page</string>
-    <string name="settings_addon_restart_page">Restart affected apps</string>
+    <string name="settings_addon_enabled_notice">Bật tắt trực tiếp tại đây; tùy chọn có trang cài đặt riêng sẽ mở ứng dụng SeraphimBox. Nhấn nút khởi động lại ở góc trên bên phải để áp dụng</string>
     <string name="settings_addon_migrate_group">Move from ONextBox</string>
     <string name="settings_addon_migrate_title">Import ONextBox settings</string>
     <string name="settings_addon_migrate_summary">Copies every setting from the installed ONextBox app, so features you turned on there stay on</string>
