@@ -51,7 +51,8 @@ class ModuleFramework private constructor(val preferences: SharedPreferences) {
         @SuppressLint("WorldReadableFiles")
         @Suppress("DEPRECATION")
         fun open(context: Context, group: String): ModuleFramework? = try {
-            ModuleFramework(context.getSharedPreferences(group, Context.MODE_WORLD_READABLE))
+            // The hook-facing copy lives in its own file; "lsp_features" stays the app's private store.
+            ModuleFramework(context.getSharedPreferences(com.mi.onextbox.lsp.yuki.ModulePreferences.SHARED_FILE, Context.MODE_WORLD_READABLE))
         } catch (_: SecurityException) {
             null
         }

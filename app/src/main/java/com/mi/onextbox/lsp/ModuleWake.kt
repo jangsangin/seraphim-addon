@@ -27,7 +27,7 @@ internal object ModuleWake {
                 val context = app ?: error("Settings application not ready")
                 val reply = context.contentResolver.call(Uri.parse("content://${SettingsAddonContract.AUTHORITY}"),
                     SettingsAddonContract.METHOD_PING, null, null)
-                HookLog.i(TAG, "Woke SeraphimBox app for first configuration sync; reply=${reply != null}")
+                HookLog.w(TAG, "Woke SeraphimBox app for first configuration sync; reply=${reply != null}")
             }.onFailure { HookLog.w(TAG, "Could not wake SeraphimBox app", it) }
         }, "SeraphimBox-Wake").apply { isDaemon = true }.start()
     }

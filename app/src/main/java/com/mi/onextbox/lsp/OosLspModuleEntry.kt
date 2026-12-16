@@ -21,6 +21,7 @@ import java.util.function.Consumer
 /** Single entry for all SeraphimBox scopes, driven by the YukiHookAPI entry ([com.mi.onextbox.lsp.yuki.HookEntry]). */
 class OosLspModuleEntry {
     private val dispatchedPackages = ConcurrentHashMap.newKeySet<String>()
+    private val waitingLogged = ConcurrentHashMap.newKeySet<String>()
     private data class ReloadTarget(
         val packageName: String,
         val classLoader: ClassLoader,
@@ -192,6 +193,9 @@ class OosLspModuleEntry {
             preparePhoneRecovery(target)
             // SeraphimBox has no launcher entry: let Settings start the app once so it publishes its configuration.
             if (target.packageName == PACKAGE_SETTINGS && processName == PACKAGE_SETTINGS) ModuleWake.wakeFromSettings()
+            if (waitingLogged.add(target.packageName)) HookLog.w(TAG,
+                "Waiting for SeraphimBox settings before hooking ${target.packageName}: " +
+                    (observedPreferences?.toString() ?: "preferences not opened"))
             deferLifecycle(target.export())
             // READY may have drained the mailbox between the check and this enqueue.
             observedPreferences?.let(::replayWhenPreferencesReady)

@@ -222,7 +222,10 @@ object ModernXposedPreferenceSync {
             onServiceBind(framework)
             return
         }
-        if (attempt == 0) Log.w(TAG, "SeraphimBox is not enabled in LSPosed yet; settings stay local")
+        if (attempt == 0) {
+            Log.w(TAG, "SeraphimBox is not enabled in LSPosed yet; settings stay local")
+            com.mi.onextbox.ui.common.AppLogStore.w(TAG, "World-readable settings refused: enable SeraphimBox in LSPosed and restart it")
+        }
         if (attempt < 5) initializer.schedule({ connect(context, attempt + 1) }, 2L shl attempt, TimeUnit.SECONDS)
     }
 
@@ -240,6 +243,8 @@ object ModernXposedPreferenceSync {
                 }
                 Log.i(TAG, "Connected to ${service.frameworkName} API ${service.apiVersion} via YukiHookAPI " +
                     "(module status ${service.moduleActive})")
+                com.mi.onextbox.ui.common.AppLogStore.i(TAG, "Published hook settings to ${com.mi.onextbox.lsp.yuki.ModulePreferences.SHARED_FILE} " +
+                    "(${service.preferences.all.size} keys)")
             }.onFailure {
                 clearRemoteBinding(service)
                 Log.w(TAG, "Unable to initialize remote preferences", it)

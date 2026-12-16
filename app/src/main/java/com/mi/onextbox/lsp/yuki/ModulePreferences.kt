@@ -16,7 +16,8 @@ import java.util.concurrent.CopyOnWriteArraySet
  * covers the first publication, when the file may not exist yet for LSPosed to watch.
  */
 internal class ModulePreferences private constructor(private val group: String) : SharedPreferences {
-    private val delegate = XSharedPreferences(BuildConfig.APPLICATION_ID, group)
+    // One file for every group; its own name so it never aliases the app's private "lsp_features" store.
+    private val delegate = XSharedPreferences(BuildConfig.APPLICATION_ID, SHARED_FILE)
     private val listeners = CopyOnWriteArraySet<SharedPreferences.OnSharedPreferenceChangeListener>()
     private val watcher = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> reloadAndNotify() }
     @Volatile private var watching = false
@@ -65,9 +66,18 @@ internal class ModulePreferences private constructor(private val group: String) 
         watching = false
     }
 
-    override fun toString(): String = "ModulePreferences($group, readable=${delegate.file.canRead()})"
+    /** One line for the LSPosed log: where the hooked process looks and what it finds there. */
+    fun describe(): String = runCatching {
+        val file = delegate.file
+        "file=${file.path} exists=${file.exists()} readable=${file.canRead()} keys=${delegate.all.size} " +
+            "ready=${delegate.getBoolean(com.mi.onextbox.lsp.compat.MODERN_PREFERENCES_READY_KEY, false)}"
+    }.getOrElse { "unreadable: $it" }
+
+    override fun toString(): String = "ModulePreferences($group, ${describe()})"
 
     companion object {
+        /** File the app publishes with MODE_WORLD_READABLE (see ModuleFramework.open). */
+        const val SHARED_FILE = "seraphimbox_hooks"
         private const val POLL_MS = 5_000L
         private val handler by lazy { Handler(HandlerThread("SeraphimBox-prefs").apply { isDaemon = true; start() }.looper) }
         private val opened = HashMap<String, ModulePreferences>()
