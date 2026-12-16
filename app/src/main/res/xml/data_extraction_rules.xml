@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- Device authorization and runtime diagnostics stay on this device. -->
+        <exclude domain="sharedpref" path="onextbox_activation.xml" />
+        <exclude domain="sharedpref" path="root_status_cache.xml" />
+        <exclude domain="sharedpref" path="lsp_home_display_cache.xml" />
+        <exclude domain="device_sharedpref" path="push_monitor.xml" />
+        <exclude domain="device_sharedpref" path="lsposed_status_cache.xml" />
+        <exclude domain="file" path="logs/" />
+        <exclude domain="database" path="app_errors.db" />
+        <exclude domain="database" path="app_errors.db-journal" />
+        <exclude domain="database" path="app_errors.db-wal" />
+        <exclude domain="database" path="app_errors.db-shm" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="onextbox_activation.xml" />
+        <exclude domain="sharedpref" path="root_status_cache.xml" />
+        <exclude domain="sharedpref" path="lsp_home_display_cache.xml" />
+        <exclude domain="device_sharedpref" path="push_monitor.xml" />
+        <exclude domain="device_sharedpref" path="lsposed_status_cache.xml" />
+        <exclude domain="file" path="logs/" />
+        <exclude domain="database" path="app_errors.db" />
+        <exclude domain="database" path="app_errors.db-journal" />
+        <exclude domain="database" path="app_errors.db-wal" />
+        <exclude domain="database" path="app_errors.db-shm" />
+    </device-transfer>
+</data-extraction-rules>
