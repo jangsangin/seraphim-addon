@@ -62,9 +62,6 @@ public class MainHook implements IXposedHookLoadPackage {
             SearchBarExtraHook.hookLayoutCompat(cl, lpparam.appInfo.sourceDir);
         if (prefs.getBoolean(Prefs.QSB_KEEP_SIZE, false)) SearchBarExtraHook.hookKeepSize(cl);
 
-        // 홈 화면 회전 스위치는 시스템 런처 설정 화면에 들어가므로 항상 후킹 (켜고 끄기는 런처 설정에서)
-        HomeRotationHook.hook(cl);
-
         if (prefs.getBoolean(Prefs.FREE_FOLDER, false)) {
             hookFreeFolder(cl);
             hookFolderPreviewGrid(cl);
