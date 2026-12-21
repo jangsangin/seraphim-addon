@@ -86,7 +86,13 @@ final class HomeRotationHook {
 
         // 홈 화면 레이아웃 잠금과 같은 묶음에 넣음, 없으면 전체 화면 끝에
         Object group = XposedHelpers.callMethod(fragment, "findPreference", (CharSequence) "category_launcher_layout");
-        if (group == null || !groupCls.isInstance(group)) group = XposedHelpers.callMethod(fragment, "getPreferenceScreen");
+        if (group == null || !groupCls.isInstance(group)) {
+            try {
+                group = XposedHelpers.callMethod(fragment, "getPreferenceScreen");
+            } catch (Throwable t) {
+                group = null;
+            }
+        }
         if (group == null) {
             log("home rotation: no preference group");
             return;
